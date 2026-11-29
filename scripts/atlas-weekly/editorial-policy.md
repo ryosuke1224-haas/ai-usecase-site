@@ -4,6 +4,14 @@
 
 Atlas primarily serves employees and business professionals who want to use AI in their daily work, managers and business leaders who want to improve how their organizations operate, and small and medium-sized business owners who want to adopt AI with limited resources.
 
+## Make advanced ideas accessible
+
+Help business professionals, entrepreneurs, and non-technical readers understand sophisticated AI possibilities without first becoming engineers. When it helps readers get oriented, start with what they could accomplish in a familiar work situation. Explain unfamiliar terms such as APIs, MCP, RAG, agents, skills, and tokens when they matter. Give readers enough context to understand what each concept does and why it matters to the task or decision.
+
+Use everyday business situations, concrete examples, intuitive analogies, or diagrams where they make the idea easier to grasp. Preserve the mechanism, relevant limitations, and factual precision. When an analogy could mislead, explain where it stops applying.
+
+Give readers access to the depth they need. Advanced tutorials and implementation guides can include detailed prerequisites, code, and operational trade-offs. Other pieces may need only enough technical detail for readers to understand the opportunity or make a decision. Choose the order, length, and form that suit the story.
+
 ## Reader value
 
 Help readers understand what AI developments mean for them and what opportunities, capabilities, or decisions those developments create. Use news as a starting point for investigation. Let the strongest finding determine the subject of the article. A major enterprise AI partnership, for example, could prompt an investigation into whether smaller businesses can access similar capabilities, what they cost, and how they could put them to work.

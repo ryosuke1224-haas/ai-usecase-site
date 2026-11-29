@@ -31,3 +31,9 @@ The owner read all three pilot articles and scored Gemini Tool Retrieval 75/100,
 - **TESS.** A tutorial should offer accessible data, a runnable example, and a result the reader can reproduce. With evidence suited to an explanation, a worthwhile alternative is to show how AI enables individuals to take part in scientific research.
 
 A tool introduction or technical explanation can succeed with a clear mechanism and credible implications grounded in sources. A tutorial succeeds when the reader can reproduce what it promises. A business article succeeds when it explains how work or opportunity changes. A field note succeeds when the experience and its transferable lesson are clear. Treat these as examples of editorial purposes. Choose forms and evidence that serve the story while keeping factual accuracy mandatory.
+
+## Help readers understand advanced capabilities
+
+The owner wants ordinary business professionals and entrepreneurs to understand sophisticated AI opportunities without an engineering background. When useful, start with a recognizable business problem and show what becomes possible. Explain the technical ideas readers need along the way. Use a concrete situation, analogy, or diagram when it makes the mechanism clearer and preserve the limits that matter.
+
+Make technical depth accessible where it helps, especially in advanced tutorials and implementation guides. Judge expertise by the precision and usefulness of the explanation. Length and complexity earn their place when they help readers understand something new or apply it.
