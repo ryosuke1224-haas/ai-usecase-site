@@ -2,6 +2,7 @@ import { WEEKLY_FEEDS } from "./feeds";
 import { sensitiveEditorialText } from "./editorial-safety";
 import { canonicalUrl } from "./research";
 import { discoverSources, type Writer } from "./writer";
+import type { RecordAgentCall } from "./agent-settings";
 import type { ResearchReport, SourceRecord } from "./types";
 
 const commentary = new Set(["TechCrunch", "The Verge", "Ars Technica"]);
@@ -46,6 +47,7 @@ async function readPage(url: string, fetchPage: typeof fetch): Promise<string> {
 export async function researchTopic(input: {
   primary: SourceRecord; writer: Writer; cwd: string;
   search?: typeof discoverSources; fetchPage?: typeof fetch;
+  record?: RecordAgentCall;
 }): Promise<ResearchReport> {
   const { primary, writer, cwd, search = discoverSources, fetchPage = fetch } = input;
   const report: ResearchReport = { sources: [], queries: [], limitations: [] };
@@ -69,7 +71,7 @@ Prefer direct announcements, official documentation, and independent evidence th
 Allowed result hosts: ${[...sources.keys()].join(", ")}.
 Return only a JSON array of { "url": "...", "excerpt": "verbatim passage, 60 to 650 characters", "relevance": "how this passage helps answer the question" }.
 Provide one passage per page. Return [] if no relevant page was read.
-Editorial assignment: ${JSON.stringify(plan)}`, writer);
+Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
   } catch {
     report.limitations.push("Live search was unavailable or did not return a usable response.");
     return report;

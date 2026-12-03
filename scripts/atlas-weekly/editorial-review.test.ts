@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { editorialReviewSettings, improveArticle } from "./editorial-review";
+import { editorialQuality, editorialReviewSettings, improveArticle } from "./editorial-review";
 import { createRun, queuePlan } from "./pipeline";
 import { writeArticle } from "./writer";
 import type { SourceRecord } from "./types";
@@ -81,6 +81,7 @@ test("independent reviews can trigger verified research and revision without rev
     }),
   });
   assert.ok(result.draft);
+  assert.equal(result.quality, "excellent");
   assert.deepEqual(result.calls, { writer: 2, reviewer: 2, additionalResearch: 1 });
   const history = JSON.parse(fs.readFileSync(path.join(result.historyDir, "history.json"), "utf8"));
   assert.equal(history.bestScore, 99);
@@ -112,7 +113,8 @@ test("a stalled review keeps the best verified version out of the final drafts d
       }) });
     },
     review: async () => ({
-      criteria: scores(12), readerGains: ["A first pass at the decision.", "The example names the costs to compare."],
+      criteria: { ...scores(0), depth: { ...scores(0).depth, points: 9 } },
+      readerGains: ["A first pass at the decision.", "The example names the costs to compare."],
       strengths: ["The opening comparison gives the reader a choice."], calculations: [],
       issues: [{ kind: "writing", action: "Explain the consequences of the alternatives." }], queries: [], rejectTopic: null, reframe: null,
     }),
@@ -122,10 +124,47 @@ test("a stalled review keeps the best verified version out of the final drafts d
   assert.match(result.reason, /did not improve/);
   const record = JSON.parse(fs.readFileSync(path.join(result.historyDir, "history.json"), "utf8"));
   assert.equal(record.bestRound, 1);
-  assert.equal(record.bestScore, 92);
+  assert.equal(record.bestScore, 79);
   assert.equal(record.rounds[0].review.readerGains, "A first pass at the decision.\nThe example names the costs to compare.");
   assert.ok(fs.existsSync(path.join(result.historyDir, "round-1", "drafts", record.candidate + ".md")));
   assert.ok(!fs.existsSync(path.join(input.root, "atlas-memory", "weekly", input.edition, "drafts", record.candidate + ".md")));
+});
+
+test("the 95-point target and the lower human-review and reconsideration boundaries are distinct", async (t) => {
+  assert.deepEqual([69, 70, 79, 80, 94, 95].map((score) => editorialQuality(score)),
+    ["reconsider", "improve", "improve", "normal", "normal", "excellent"]);
+  for (const expected of [69, 80]) {
+    const result = await improveArticle({
+      ...fixture(t), verify: () => [],
+      write: (options) => writeArticle({ ...options, lookup: () => "codex.exe", execute: async () => ({
+        status: 0, stderr: "", stdout: JSON.stringify({
+          status: "draft", title: "An operations decision", summary: "A summary of the comparison.",
+          practicalTakeaway: "Identify a practical decision.", sourceUrls: [supplement],
+          markdown: `Read the documented constraint. [Evidence](${supplement})`,
+        }),
+      }) }),
+      review: async (_writer, _cwd, prompt) => {
+        assert.match(prompt, /Internal editorial calibration only/);
+        const criteria = scores(0);
+        if (expected === 69) {
+          criteria.originality.points = 10;
+          criteria.depth.points = 9;
+        }
+        return { criteria, readerGains: "A concrete choice about maintenance.",
+          strengths: ["The article frames the maintenance decision."], calculations: [],
+          issues: [], queries: [], rejectTopic: null, reframe: null };
+      },
+    });
+    assert.equal(result.calls.writer, 1);
+    assert.equal(result.score, expected);
+    if (expected === 69) {
+      assert.equal(result.draft, undefined);
+      assert.match(result.reason, /Reconsider the angle/);
+    } else {
+      assert.equal(result.draft?.status, "READY_FOR_REVIEW");
+      assert.equal(result.quality, "normal");
+    }
+  }
 });
 
 test("a draft that fails deterministic QA never reaches the independent reviewer", async (t) => {

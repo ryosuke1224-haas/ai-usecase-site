@@ -5,6 +5,7 @@ import { blogTopicStrength, reviewItems } from "./qa";
 import { editorialPool, selectEdition } from "./research";
 import { researchPackage, saveResearchPackage } from "./research-package";
 import { writeArticle, type Writer } from "./writer";
+import type { RecordAgentCall } from "./agent-settings";
 import {
   WEEKLY_STAGES,
   emptyCounts,
@@ -32,6 +33,7 @@ export type WeeklyDeps = {
   planTopics?: (pool: readonly SourceRecord[]) => Promise<SourceRecord[]>;
   enrichTopic?: (primary: SourceRecord) => Promise<ResearchReport>;
   editorialReview?: ReturnType<typeof editorialReviewSettings>;
+  recordAgentCall?: RecordAgentCall;
   queue?: QueueWrite;
   dryRun?: boolean;
 };
@@ -196,7 +198,7 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
         }
         if (deps.editorialReview && deps.writer && deps.writer !== "none") {
           const result = await improveArticle({
-            ...inputs[index], writer: deps.writer, settings: deps.editorialReview, write,
+            ...inputs[index], writer: deps.writer, settings: deps.editorialReview, write, record: deps.recordAgentCall,
             verify: (draft, sources) => reviewItems({
               now, sources: [...active.research, ...sources], blogs: [draft], newsletter: null,
               blueprints: [], knownUrls: deps.knownUrls, knownTitles: deps.knownTitles,
@@ -204,12 +206,12 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
             })[0].reasons,
           });
           reports[candidate.primaryUrl] = result.report;
-          editorialRuns[candidate.id] = { accepted: Boolean(result.draft), ...result.calls };
+          editorialRuns[candidate.id] = { accepted: Boolean(result.draft), score: result.score, quality: result.quality, ...result.calls };
           if (result.draft) blogs.push(result.draft);
           else writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [result.reason] });
           continue;
         }
-        const outcome = await write({ writer: deps.writer ?? "none", candidate });
+        const outcome = await write({ writer: deps.writer ?? "none", candidate, record: deps.recordAgentCall });
         if (outcome.status === "failed") return fail(active, now, `${candidate.id}: ${outcome.reason}`);
         if (outcome.status === "pending") pendingDrafts.push(candidate.id);
         if (outcome.status === "draft") blogs.push(outcome.draft);

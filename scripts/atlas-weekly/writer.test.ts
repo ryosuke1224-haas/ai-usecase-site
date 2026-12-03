@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { AgentTimeoutError, runCursorAgent } from "../atlas-agent/cursor-cli";
+import { articleBlocks } from "../../src/lib/blog/model";
+import { editorialAgentSettings, withCursorModel, type AgentTelemetry } from "./agent-settings";
+import { editorialCalibration } from "./editorial-context";
 import { blogDraft, newsletterDraft } from "./drafts";
 import { fieldNoteSources } from "./editorial-brief";
 import { researchTopic } from "./live-research";
@@ -73,6 +76,37 @@ test("writer selection defaults to manual and rejects unsupported values", () =>
   assert.throws(() => selectWriter("automatic"), /ATLAS_WRITER/);
 });
 
+test("role-specific model overrides preserve Codex writer defaults and Cursor launch mode", () => {
+  const env = {
+    ATLAS_CODEX_REVIEWER_MODEL: "gpt-6.2-astra", ATLAS_CODEX_REVIEWER_REASONING_EFFORT: "medium",
+    ATLAS_CURSOR_RESEARCHER_MODEL: "GPT-5.6 Sol Extra High",
+  };
+  assert.deepEqual(editorialAgentSettings("codex", "writer", env), { model: "gpt-6.2-sol", reasoningEffort: "low" });
+  const reviewer = editorialAgentSettings("codex", "reviewer", env);
+  const args = codexLaunch("codex.exe", false, reviewer)!.args;
+  assert.equal(args[args.indexOf("--model") + 1], "gpt-6.2-astra");
+  assert.ok(args.includes('model_reasoning_effort="medium"'));
+  assert.equal(editorialAgentSettings("codex", "planner", env).model, undefined);
+  assert.throws(() => editorialAgentSettings("codex", "writer", { ATLAS_CODEX_WRITER_REASONING_EFFORT: "fast" }));
+  const launch = { command: "powershell.exe", args: ["-File", "agent.ps1", "-p", "--mode", "ask", "assignment"],
+    shell: false, display: "agent" };
+  assert.deepEqual(withCursorModel(launch, editorialAgentSettings("cursor", "researcher", env))?.args,
+    ["-File", "agent.ps1", "-p", "--model", "GPT-5.6 Sol Extra High", "--mode", "ask", "assignment"]);
+});
+
+test("editorial calibration loads only the reviewed bundle and refuses unsafe replacements", (t) => {
+  const content = editorialCalibration();
+  for (const file of ["reference-guidance.md", "01-api-explained.md", "02-personal-ai-agent.md", "03-ai-analytics-workspace.md"]) {
+    const text = readFileSync(path.resolve("atlas-memory/reference/editorial-articles", file), "utf8").trim();
+    assert.ok(content.includes(text));
+  }
+  assert.doesNotMatch(content, /# Atlas field notes/);
+  const directory = rootFor(t);
+  assert.throws(() => editorialCalibration(directory), /ENOENT/);
+  writeFileSync(path.join(directory, "reference-guidance.md"), "Evidence path: C:\\Users\\Example\\notes.txt");
+  assert.throws(() => editorialCalibration(directory), /Unsafe/);
+});
+
 test("research artifacts contain relevant evidence, dates, claims, and known blueprint links", (t) => {
   const { candidate, supportingUrl, otherUrl } = fixture(t);
   const read = (file: string) => readFileSync(path.join(candidate.researchDir, file), "utf8");
@@ -111,6 +145,7 @@ test("Cursor uses ask mode and confines its workspace to the candidate package",
       assert.deepEqual(command.args.slice(0, 3), ["-p", "--mode", "ask"]);
       assert.equal(command.args[command.args.indexOf("--workspace") + 1], candidate.researchDir);
       assert.match(command.args.at(-1)!, /Read brief.json and sources.json/);
+      assert.match(readFileSync(path.join(candidate.researchDir, "editorial-calibration.md"), "utf8"), /Internal editorial calibration only/);
       assert.ok(command.args.at(-1)!.includes(readFileSync(path.join(__dirname, "editorial-policy.md"), "utf8").trim()));
       assert.equal(options.cwd, candidate.researchDir);
       assert.ok(timeout > 0);
@@ -133,9 +168,11 @@ test("read-only Codex receives all research over stdin and the host writes only 
   assert.deepEqual(executable.args.slice(0, 6), ["--ask-for-approval", "never", "exec", "--sandbox", "read-only", "--ephemeral"]);
   assert.equal(executable.args.at(-1), "-");
   assert.ok(executable.args.includes("forced_login_method='chatgpt'"));
+  const calls: AgentTelemetry[] = [];
   const result = await writeArticle({
     writer: "codex",
     candidate,
+    record: (call) => calls.push(call),
     lookup: () => "codex.exe",
     execute: async (command, env, timeout, options) => {
       assert.deepEqual(command, executable);
@@ -147,18 +184,58 @@ test("read-only Codex receives all research over stdin and the host writes only 
       assert.ok(command.args.every((arg) => !arg.includes(candidate.outputDir)));
       assert.ok(!command.args.includes("--add-dir"));
       assert.ok(!options.stdin?.includes(otherUrl));
+      assert.match(options.stdin!, /Internal editorial calibration only/);
       assert.deepEqual(JSON.parse(options.stdin!.split("\n").at(-1)!), packageContent);
       assert.deepEqual(readdirSync(candidate.outputDir), []);
-      return { status: 0, stdout: JSON.stringify({ ...metadata, markdown: draft.body }), stderr: "" };
+      const events = [
+        { type: "thread.started", model: "gpt-6.2-sol" },
+        { type: "item.completed", item: { type: "agent_message", text: JSON.stringify({ ...metadata, markdown: draft.body }) } },
+        { type: "turn.completed", usage: { input_tokens: 123, output_tokens: 45 } },
+      ];
+      return { status: 0, stdout: events.map((event) => JSON.stringify(event)).join("\n"), stderr: "" };
     },
     timeoutMs: 1_000,
   });
   assert.equal(result.status, "draft");
+  assert.equal(calls[0].role, "writer");
+  assert.equal(calls[0].requested.model, "gpt-6.2-sol");
+  assert.equal(calls[0].effective?.model, "gpt-6.2-sol");
+  assert.equal(calls[0].effective?.reasoningEffort, undefined);
+  assert.deepEqual(calls[0].usage, { input_tokens: 123, output_tokens: 45 });
+  assert.ok(calls[0].durationMs >= 0);
   assert.deepEqual(readdirSync(candidate.outputDir).sort(), [candidate.id + ".json", candidate.id + ".md"]);
   assert.deepEqual(JSON.parse(readFileSync(file + ".json", "utf8")), metadata);
   assert.equal(readFileSync(file + ".md", "utf8").trim(), draft.body.trim());
   assert.deepEqual(readdirSync(candidate.researchDir).sort(), packageFiles.slice().sort());
   assert.deepEqual(Object.fromEntries(packageFiles.map((name) => [name, read(name)])), packageContent);
+});
+
+test("Atlas implementation links and relevant product slugs are optional and catalog-bound", async (t) => {
+  const { candidate, file } = fixture(t);
+  const attempt = (markdown: string, fields: Record<string, unknown> = {}) => writeArticle({
+    writer: "codex", candidate, lookup: () => "codex.exe",
+    execute: async () => ({ status: 0, stderr: "", stdout: JSON.stringify({ ...metadata, markdown, ...fields }) }),
+  });
+  assert.equal((await attempt(draft.body, { relatedBlueprints: ["made-up-workspace"] })).status, "failed");
+  assert.equal((await attempt(draft.body + "\n[Unknown](/ja/fake-resource)")).status, "failed");
+  assert.equal((await attempt(draft.body + "\nSee reference-guidance.md for details.")).status, "rejected");
+  assert.equal((await attempt(draft.body, {
+    blueprintOpportunity: { problem: "A private path C:\\Users\\Example\\doc", idea: "A reusable template" },
+  })).status, "rejected");
+  const markdown = draft.body + "\n\n[Workflow Ideas](/ja/workflow-ideas)";
+  const blueprintOpportunity = { problem: "Reusing review decisions takes time.", idea: "A template for retaining prior review decisions." };
+  const accepted = await attempt(markdown, { blueprintOpportunity });
+  assert.equal(accepted.status, "draft");
+  if (accepted.status !== "draft") return;
+  assert.deepEqual(accepted.draft.relatedBlueprints, []);
+  assert.equal(JSON.stringify(accepted.draft).includes(blueprintOpportunity.idea), false);
+  assert.deepEqual(JSON.parse(readFileSync(file + ".json", "utf8")).blueprintOpportunity, blueprintOpportunity);
+  assert.deepEqual(articleBlocks(markdown).at(-1), {
+    type: "paragraph", inlines: [{ type: "link", text: "Workflow Ideas", href: "/ja/workflow-ideas" }],
+  });
+  assert.deepEqual(articleBlocks("[Unknown](//evil.test)").at(-1), {
+    type: "paragraph", inlines: [{ type: "text", text: "[Unknown](//evil.test)" }],
+  });
 });
 
 test("Windows npm Codex prefers the native executable and forwards arguments and UTF-8 without PowerShell", {

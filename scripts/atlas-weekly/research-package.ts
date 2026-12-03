@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { blueprintCatalog } from "../../src/lib/blueprints";
+import { articleImplementationResources } from "../../src/lib/blog/implementation-resources";
 import { relatedBlueprints, type KnownProduct } from "./drafts";
 import { prepareEditorialBrief } from "./editorial-brief";
 import { weeklyDir } from "./files";
@@ -21,8 +23,13 @@ can do, or could change in their work. Explain what AI contributes in that conte
 For an explanation, make the mechanism and implications clear. For a tutorial, enable the promised outcome.
 For business analysis, make the change in work or opportunity concrete. Use verification in proportion to the
 claims and keep test procedures secondary unless evaluating something is itself the reader's goal.
-Choose any useful presentation, such as diagrams, tables, code, screenshots, or examples. Use only approved
-references, and provide a readable text alternative or an editor-facing asset description when needed.
+Simple diagrams, tables and before-and-after examples are optional. Express them as readable text with short
+paragraphs, headings, or bullet lists. The article renderer does not render Mermaid, Markdown tables, fenced
+code, or images as visuals. Use only approved references and give the editor separate asset instructions if needed.
+The free article must fulfill its promise independently. Include an Atlas resource only if it serves a specific
+next task, using an exact implementationResources path or an optional relatedBlueprints slug from the brief.
+Describe its scope and applicable access limits. Suggest new Blueprint opportunities only in a separate internal
+blueprintOpportunity object with problem and idea, and omit this object when there is no clear catalog gap.
 Never invent sources, statistics, outcomes, or personal experience. Omit credentials, names of private organizations,
 private paths and proprietary details. Reject weak evidence, superficial analysis, or a story that only restates the source.
 `;
@@ -62,6 +69,10 @@ export function researchPackage(input: {
     sources.push({ ...sources[0], url, factExcerpt: "", quantitativeClaims: [] });
   }
   const blueprintSlugs = primary.internal ? [] : relatedBlueprints(primary, products);
+  const catalog = primary.internal ? [] : blueprintCatalog.flatMap((item) => {
+    if (!item.productSlug || !products.some(({ slug }) => slug === item.productSlug)) return [];
+    return [{ slug: item.productSlug, title: item.title, scope: item.summary, access: item.access }];
+  });
   const instructions = `${EDITORIAL_INSTRUCTIONS}
 Address the editorial question and reader value. Develop the selected thesis when provided. The comparison with
 the alternative explains the editorial choice. Use supporting techniques in proportion to their role in that thesis.
@@ -69,6 +80,7 @@ If a revision assignment changes the thesis, follow its framing within the same 
 Cite the sources actually used. The seed may be only a lead.
 Manual output belongs in ../../drafts/${id}.md and ../../drafts/${id}.json.
 Use {"status":"draft","title":"...","summary":"...","practicalTakeaway":"...","sourceUrls":["..."]}.
+Optional keys: relatedBlueprints (array of catalog slugs) and blueprintOpportunity ({problem, idea}, internal only).
 For weak evidence use {"status":"rejected","reason":"..."} in the JSON file.
 `;
   const briefFile = {
@@ -93,12 +105,15 @@ For weak evidence use {"status":"rejected","reason":"..."} in the JSON file.
     evidenceScope: "Publisher feed or curated documentation excerpts. Facts are attributable to these excerpts, with no independent verification implied.",
     practicalImplication: primary.implication,
     existingBlueprints: blueprintSlugs.map((slug) => ({ slug, path: `/blueprints/${slug}` })),
+    blueprintCatalog: catalog,
+    implementationResources: primary.internal ? [] : articleImplementationResources,
     editorialConstraints: "See instructions.md.",
   };
   const category = editorial.category;
   return {
     candidate: {
-      id, researchDir, outputDir, category, blueprintSlugs, primaryUrl: primary.canonicalUrl,
+      id, researchDir, outputDir, category, blueprintSlugs: catalog.map(({ slug }) => slug), primaryUrl: primary.canonicalUrl,
+      implementationPaths: briefFile.implementationResources.map(({ path }) => path),
       sourceUrls: sources.map(({ url }) => url),
       claimsByUrl: Object.fromEntries(sources.map(({ url, quantitativeClaims }) => [url, quantitativeClaims])),
       instructions,

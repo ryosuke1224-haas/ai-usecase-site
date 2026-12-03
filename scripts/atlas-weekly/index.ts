@@ -1,10 +1,13 @@
 import { LAUNCH_PRODUCTS } from "@/src/lib/payments/launch-catalog";
+import { appendFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
 import { COLLECTIONS_PRODUCT_SLUG } from "@/src/lib/payments/products";
 import { loadAtlasLocalEnv } from "../atlas-auto/local-env";
 import { WEEKLY_FEEDS } from "./feeds";
 import { researchTopic } from "./live-research";
 import { editorialReviewSettings } from "./editorial-review";
-import { writeWeeklyState } from "./files";
+import { weeklyDir, writeWeeklyState } from "./files";
+import type { RecordAgentCall } from "./agent-settings";
 import { runUntilSettled } from "./pipeline";
 import { dedupeSources, fetchFeed } from "./research";
 import { knownQueueKeys, rememberRun, supabaseQueue } from "./remote";
@@ -53,6 +56,13 @@ async function main() {
   if (resolved.rerun) {
     console.log(`Rerun of ${resolved.baseWeekKey} as ${state.weekKey}`);
   }
+  const editionDir = path.join(weeklyDir(root), state.weekKey);
+  const recordAgentCall: RecordAgentCall = (call) => {
+    mkdirSync(editionDir, { recursive: true });
+    appendFileSync(path.join(editionDir, "agent-calls.jsonl"), JSON.stringify({
+      runId: state.runId, at: new Date().toISOString(), ...call,
+    }) + "\n");
+  };
   const fetched = state.completed.includes("RESEARCH")
     ? null
     : await research(now);
@@ -67,8 +77,9 @@ async function main() {
     knownTitles: known.titles,
     dryRun,
     fetchSources: async () => fetched?.records ?? state.research,
-    planTopics: writer === "none" ? undefined : (pool) => planEditorialTopics(writer, root, pool),
-    enrichTopic: writer === "none" ? undefined : (primary) => researchTopic({ primary, writer, cwd: root }),
+    planTopics: writer === "none" ? undefined : (pool) => planEditorialTopics(writer, root, pool, undefined, recordAgentCall),
+    enrichTopic: writer === "none" ? undefined : (primary) => researchTopic({ primary, writer, cwd: root, record: recordAgentCall }),
+    recordAgentCall,
     editorialReview: editorialReviewSettings(),
     queue: dryRun ? undefined : supabaseQueue() ?? undefined,
   });

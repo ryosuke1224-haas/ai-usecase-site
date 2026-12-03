@@ -117,7 +117,15 @@ export type WeeklyState = {
   pendingDrafts?: string[];
   writerRejections?: QaDecision[];
   researchReports?: Record<string, ResearchReport>;
-  editorialRuns?: Record<string, { accepted: boolean; writer: number; reviewer: number; additionalResearch: number }>;
+  editorialRuns?: Record<string, {
+    /** Eligibility for human review. Approval remains a separate action. */
+    accepted: boolean;
+    score?: number;
+    quality?: "excellent" | "normal" | "improve" | "reconsider";
+    writer: number;
+    reviewer: number;
+    additionalResearch: number;
+  }>;
   runId: string;
   weekKey: string;
   stage: WeeklyStage | "DONE";

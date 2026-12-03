@@ -2,7 +2,7 @@
 
 Give practical opportunities and the excitement of building with AI room to lead. Governance, validation, and risk matter where the stakes justify them. Troubleshooting stories are stronger when the underlying error, reproduction, and verified fix can be safely shared.
 
-Add owner-approved, public-safe article excerpts and a brief explanation of what each does well below. Use examples to calibrate judgment and never as templates or as factual evidence for a different article.
+Use [owner-approved reference articles](../../atlas-memory/reference/editorial-articles/README.md) to calibrate editorial judgment. Establish factual claims independently for each new article.
 
 ## When an enabling technique takes over the story
 
@@ -37,3 +37,17 @@ A tool introduction or technical explanation can succeed with a clear mechanism 
 The owner wants ordinary business professionals and entrepreneurs to understand sophisticated AI opportunities without an engineering background. When useful, start with a recognizable business problem and show what becomes possible. Explain the technical ideas readers need along the way. Use a concrete situation, analogy, or diagram when it makes the mechanism clearer and preserve the limits that matter.
 
 Make technical depth accessible where it helps, especially in advanced tutorials and implementation guides. Judge expertise by the precision and usefulness of the explanation. Length and complexity earn their place when they help readers understand something new or apply it.
+
+## Reasoning effort and workflow experiments
+
+In the previous comparison reported by the owner, Low scored 81/100, Medium scored 77/100, and High scored 78/100. Increasing reasoning effort did not reliably improve article quality. The single-journalist approach performed slightly better than the multi-stage workflow in the prior comparison. Treat these results as limited calibration. Give more weight to the angle, clarity of explanation, and what the article delivers for the reader. Keep verification proportional to the claim and give it space in the article when it helps the reader understand, act, or decide.
+
+## Owner-approved directions and implementation links
+
+- **API through familiar business examples.** Start with a recognizable business task and explain what one system requests from another, what comes back, and what the business can do with it. The [API directory](/apis) and [Workflow Ideas](/workflow-ideas) are existing resources for readers exploring integrations, including a Square POS example that connects customer activity to follow-up.
+- **Meta Muse and delegating work.** Explain the shift from asking a question to assigning a bounded task with inputs, an expected output, and a review point. The [AI Daily Inbox Briefing Starter Kit](/blueprints/daily-inbox-briefing/starter-kit) is a separate example of delegating recurring preparation using email, calendar information, and priority rules. It is free with sign-in. Describe it on its own terms and make claims about Muse only when supported.
+- **Building a reusable AI analytics workspace.** Show how validated queries, business definitions, past analyses, and decisions can support recurring analysis and progressively more delegated work. The [Google Ads AI Audit Playbook](/playbooks/google-ads-audit) offers a scoped implementation example with export instructions, prompts, a calculated workbook, and an action log. Include it when marketing analytics fits the article's examples.
+
+### Potential Blueprint opportunity
+
+The catalog review found no general-purpose reusable AI analytics workspace Blueprint. A possible offering for owner consideration could start with one recurring business question and include a metric glossary, validated query library, analysis history, and a handoff checklist for rerunning and reviewing results. Keep this idea in internal product planning until an offering exists.

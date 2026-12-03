@@ -1,7 +1,8 @@
 import { editorialFailures, hasFabricatedFirstPerson, hasMetaEditorialLanguage, paraphrasesSource, titleRepeatsSource } from "./editorial";
 import { isAuthoritativePublisher, normalizeClaim, quantitativeClaims, supportingSourcesRelevant } from "./research-depth";
 import { tipByUrl } from "./tips";
-import { sensitiveEditorialText } from "./editorial-safety";
+import { leaksEditorialCalibration, sensitiveEditorialText } from "./editorial-safety";
+import { isArticleImplementationPath } from "../../src/lib/blog/implementation-resources";
 import type { BlueprintCandidate, BlogDraft, NewsletterDraft, QaDecision, SourceRecord } from "./types";
 
 const STALE_MS = 21 * 24 * 60 * 60 * 1000;
@@ -105,6 +106,22 @@ export function blogTopicStrength(blog: BlogDraft, source?: SourceRecord): numbe
   return score;
 }
 
+function hasNewsAttribution(body: string, source: SourceRecord): boolean {
+  const publisher = source.publisher.trim();
+  if (!publisher) return false;
+  const names = [publisher];
+  // This Google announcement credits two Google DeepMind authors.
+  const location = URL.canParse(source.canonicalUrl) ? new URL(source.canonicalUrl) : undefined;
+  if (location?.origin === "https://blog.google" &&
+      /^\/innovation-and-ai\/technology\/developers-tools\/file-slicing-controls\/?$/.test(location.pathname) &&
+      publisher === "Google DeepMind") names.push("Google");
+  const visible = body.replace(/https?:\/\/[^\s)\]]+/gi, "");
+  return names.some((name) => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?![a-z0-9])`, "i").test(visible);
+  });
+}
+
 function typedEditorialFailures(blog: BlogDraft, source: SourceRecord, research: readonly SourceRecord[]): string[] {
   const text = [blog.title, blog.summary, blog.body, blog.editorialTakeaway ?? ""].join("\n");
   const support = source.internal ? [] : source.editorialPlan
@@ -114,6 +131,8 @@ function typedEditorialFailures(blog: BlogDraft, source: SourceRecord, research:
     ...(tipByUrl(source.canonicalUrl)?.sourceUrls ?? [])]);
   const links = [...blog.body.matchAll(/\]\((https:\/\/[^\s)]+)\)/g)].map((match) => match[1]);
   const reasons: string[] = [];
+  if ([...blog.body.matchAll(/\]\(\s*(\/[^\s)]+)/g)]
+    .some((match) => source.internal || !isArticleImplementationPath(match[1]))) reasons.push("unknown implementation resource");
   const citedRequiredEvidence = source.editorialPlan && !source.evergreen
     ? support.some((item) => blog.sourceUrls.includes(item.canonicalUrl))
     : blog.sourceUrls.includes(source.canonicalUrl);
@@ -125,14 +144,14 @@ function typedEditorialFailures(blog: BlogDraft, source: SourceRecord, research:
   if (titleRepeatsSource(blog.title, source.title)) reasons.push("translated source title");
   if (hasFabricatedFirstPerson(text)) reasons.push("fabricated personal experience");
   if (hasMetaEditorialLanguage(text)) reasons.push("meta editorial language");
-  if (sensitiveEditorialText(text) || /\b(?:PRIMARY_FACT|PRODUCT_DOC|SUPPORTING_EVIDENCE|COUNTERPOINT|CONTEXT)\b/.test(text)) {
+  if (sensitiveEditorialText(text) || leaksEditorialCalibration(text) || /\b(?:PRIMARY_FACT|PRODUCT_DOC|SUPPORTING_EVIDENCE|COUNTERPOINT|CONTEXT)\b/.test(text)) {
     reasons.push("internal reference or possible credential");
   }
   const minimum = source.editorialPlan ? 1 : blog.editorialType === "practical-tip" ? 180 : 280;
   if (blog.body.trim().length < minimum || !blog.summary.trim() || !blog.editorialTakeaway?.trim()) {
     reasons.push("article too thin for editorial review");
   }
-  if (blog.editorialType === "news" && blog.sourceUrls.includes(source.canonicalUrl) && !blog.body.includes(source.publisher)) {
+  if (blog.editorialType === "news" && blog.sourceUrls.includes(source.canonicalUrl) && !hasNewsAttribution(blog.body, source)) {
     reasons.push("missing news attribution");
   }
   if (source.internal && !source.publicationEligible && !blog.internal) reasons.push("internal evidence must remain local");

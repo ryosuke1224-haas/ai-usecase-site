@@ -44,6 +44,12 @@ Consider enterprise teams and small businesses with limited resources. Show wher
 
 The aim is to help people use AI and build better ways of working with it. These are editorial interests. Writers choose which ideas serve the story and how to present them.
 
+## Connect understanding to implementation
+
+Use **Discovery → Understanding → Implementation → Business Transformation** as a progression across Atlas coverage. An individual article can focus on the stage that serves its readers. Give every free article enough explanation, examples, or practical guidance to deliver its promised value on its own.
+
+When readers have a natural next task, check the [Blueprint catalog](../../src/lib/blueprints.ts), the [launch product list](../../src/lib/payments/launch-catalog.ts), and the relevant public implementation resource. Confirm the destination, its actual scope, and any sign-in, paid access, or locale restrictions before recommending it. Describe the specific task it helps the reader accomplish. Omit commercial links when the fit is weak. Record unmet needs separately as potential Blueprint opportunities for owner review.
+
 ## Editorial judgment
 
 Consider competing angles before assigning the story. Choose the evidence-backed thesis with the strongest combination of reader value, novelty, curiosity, and practical or strategic opportunity. Ask what would change for the reader and whether the current focus is the opportunity itself or a technique that enables it. A precisely scoped technical or governance article can be the most valuable angle when the problem and payoff warrant that focus. Treat possible future capabilities as possibilities and explain what they depend on.
@@ -60,6 +66,6 @@ Choose topics, pursue relevant research, and develop original angles. News is on
 
 Choose the length, headings, and narrative flow that best serve the story. Treat this policy as editorial guidance, with freedom over structure and wording. Factual accuracy, source verification, confidentiality, original writing, and human approval remain required.
 
-Use diagrams, tables, code, screenshots, or concrete examples when they communicate something more clearly than prose alone. Use public-safe, rights-cleared assets and cite factual material. If a format or asset requires human publishing support, provide a readable text equivalent or a description for the editor. Never invent screenshots, assets, or execution results.
+Use simple diagrams, tables, or before-and-after examples when they make a mechanism, comparison, or change easier to understand. Use short headings or lists for the text equivalent in the article body. The current renderer supports paragraphs, second-level headings, bullet lists, and approved links. Provide any richer visual or asset description separately for the editor. Use public-safe, rights-cleared assets and cite factual material. Never invent screenshots, assets, or execution results.
 
 Draw on internal knowledge through public-safe facts and lessons. Clearly distinguish verified facts and documented experience from proposed approaches and hypothetical examples. Keep internal editorial notes, review processes, and generation instructions out of reader-facing copy.

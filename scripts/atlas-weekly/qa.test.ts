@@ -36,6 +36,26 @@ function decide(blogs: BlogDraft[], sources: SourceRecord[]) {
   });
 }
 
+test("Google attribution is a verified alias only for the file slicing release", () => {
+  const canonicalUrl = "https://blog.google/innovation-and-ai/technology/developers-tools/file-slicing-controls/";
+  const release = source({ canonicalUrl, publisher: "Google DeepMind", title: "File slicing controls released" });
+  const assess = (publisherText: string, item = release, citation = item.canonicalUrl) => {
+    const blog = blogDraft(item, "2026-W47", PRODUCTS);
+    blog.editorialType = "news";
+    blog.editorialTakeaway = "Choose which evidence the model should inspect.";
+    blog.body = `${publisherText} [Release](${citation})\n\n` +
+      "A finance team can start with one recurring business question. The person preparing the review identifies the part of the document that contains relevant evidence. If the numbers depend on another table, they can widen the input before preparing a decision memo.".repeat(2);
+    blog.sourceUrls = [item.canonicalUrl];
+    return decide([blog], [item])[0].reasons;
+  };
+  assert.deepEqual(assess("Googleが機能を発表しました。"), []);
+  assert.deepEqual(assess("Google DeepMindが機能を発表しました。"), []);
+  assert.ok(assess("").includes("missing news attribution"));
+  assert.ok(assess("NotGoogle").includes("missing news attribution"));
+  assert.ok(assess("Google", { ...release, canonicalUrl: "https://blog.google/another-release" }).includes("missing news attribution"));
+  assert.ok(assess("Google", release, "https://example.com/wrong").includes("unverified citation"));
+});
+
 test("exact duplicate titles keep only the stronger blog", () => {
   const weak = source({
     url: "https://example.com/weak-agent",

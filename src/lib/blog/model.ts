@@ -1,5 +1,6 @@
 import { shippedBlueprintPage } from "@/src/lib/admin/catalog";
 import { japaneseUseCase } from "@/src/lib/i18n/catalog-labels";
+import { isArticleImplementationPath } from "./implementation-resources";
 
 export const ARTICLE_STATUSES = ["DRAFT", "READY_FOR_REVIEW", "PUBLISHED", "ARCHIVED"] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
@@ -161,7 +162,7 @@ export function relatedBlueprintLinks(slugs: readonly string[]): RelatedBlueprin
   return links;
 }
 
-const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g;
 
 export function parseInlines(text: string): ArticleInline[] {
   const inlines: ArticleInline[] = [];
@@ -169,7 +170,8 @@ export function parseInlines(text: string): ArticleInline[] {
   for (const match of text.matchAll(LINK)) {
     const index = match.index ?? 0;
     if (index > cursor) inlines.push({ type: "text", text: text.slice(cursor, index) });
-    const href = httpUrl(match[2] ?? "");
+    const target = match[2] ?? "";
+    const href = isArticleImplementationPath(target) ? target : httpUrl(target);
     if (href && match[1]) inlines.push({ type: "link", text: match[1], href });
     else inlines.push({ type: "text", text: match[0] ?? "" });
     cursor = index + (match[0]?.length ?? 0);
