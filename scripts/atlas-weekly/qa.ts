@@ -28,7 +28,8 @@ function normalizeText(value: string): string {
 function storyProblems(source: SourceRecord | undefined, now: Date, seen: Set<string>): string[] {
   const reasons: string[] = [];
   if (!source) return ["missing source"];
-  if (!source.canonicalUrl.startsWith("https://") && !(source.internal && source.canonicalUrl.startsWith("atlas-note:"))) {
+  if (!source.canonicalUrl.startsWith("https://") && !(source.internal && source.canonicalUrl.startsWith("atlas-note:")) &&
+      !(source.assignment && /^atlas-topic:[a-f0-9]{24}$/.test(source.canonicalUrl))) {
     reasons.push("source is not https");
   }
   if (!source.evergreen) {
@@ -128,15 +129,15 @@ function typedEditorialFailures(blog: BlogDraft, source: SourceRecord, research:
   const reasons: string[] = [];
   if ([...blog.body.matchAll(/\]\(\s*(\/[^\s)]+)/g)]
     .some((match) => source.internal || !isArticleImplementationPath(match[1]))) reasons.push("unknown implementation resource");
-  const citedRequiredEvidence = source.editorialPlan && !source.evergreen
+  const citedRequiredEvidence = source.editorialPlan && (!source.evergreen || source.assignment)
     ? support.some((item) => blog.sourceUrls.includes(item.canonicalUrl))
     : blog.sourceUrls.includes(source.canonicalUrl);
   if ((!source.internal && !citedRequiredEvidence) || blog.sourceUrls.some((url) => !allowed.has(url) || url.startsWith("atlas-note:"))
       || links.some((url) => !blog.sourceUrls.includes(url))
       || (!source.internal && blog.sourceUrls.some((url) => !links.includes(url)))) reasons.push("unverified citation");
-  if ([source, ...support.filter((item) => blog.sourceUrls.includes(item.canonicalUrl))]
+  if ([...(source.assignment ? [] : [source]), ...support.filter((item) => blog.sourceUrls.includes(item.canonicalUrl))]
     .some((item) => paraphrasesSource(blog.body, item, true))) reasons.push("source paraphrase");
-  if (titleRepeatsSource(blog.title, source.title)) reasons.push("translated source title");
+  if (!source.assignment && titleRepeatsSource(blog.title, source.title)) reasons.push("translated source title");
   if (hasFabricatedFirstPerson(text)) reasons.push("fabricated personal experience");
   if (hasMetaEditorialLanguage(text)) reasons.push("meta editorial language");
   if (sensitiveEditorialText(text) || leaksEditorialCalibration(text) || /\b(?:PRIMARY_FACT|PRODUCT_DOC|SUPPORTING_EVIDENCE|COUNTERPOINT|CONTEXT)\b/.test(text)) {

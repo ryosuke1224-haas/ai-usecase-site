@@ -220,3 +220,31 @@ app, and verify the signed-in pair workflow. Keep the current Weekly checkout
 until the migration and app are live. Keep a rollback build that queries articles
 by locale before publishing pairs that share a slug. The earlier Japanese-only
 build queries by slug alone.
+
+### On-demand editorial desk
+
+Open **On-demand articles** in the Desktop Runner, or use:
+
+```powershell
+npm.cmd run atlas:editorial -- topic "What is an API?" --language=both
+npm.cmd run atlas:editorial -- urls "API tool calls" https://developers.openai.com/api/docs/guides/agents-api/tools/functions
+npm.cmd run atlas:editorial -- bulk topics.txt --language=en
+npm.cmd run atlas:editorial -- import draft.md --source-language=ja
+npm.cmd run atlas:editorial -- revise draft.md --source-language=en --language=both
+npm.cmd run atlas:editorial -- collection
+```
+
+Each example prepares private DRAFT artifacts without model launches. When
+authorized, add `--run` for local generation or `--stage` to queue qualifying
+editions on the verified staging project. Set `ATLAS_WRITER` to `codex` or
+`cursor` and choose a launch cap with `--max-model-launches=N`. A bilingual
+topic reserves five launches, so the whole collection requires a cap of at
+least 20. URL mode uses one to three pages from the existing publisher
+allowlist and blocks the whole topic if any requested page fails verification.
+Import and revision use a local Markdown export and create a new review
+candidate. They do not overwrite a stored draft.
+
+For staged missing-language work, create the companion DRAFT in Admin and
+provide its ID and the research edition to the Desktop Runner. For an
+on-demand source, supply the printed artifacts folder as well. Keep the
+existing Weekly runner pinned until deployment of the bilingual release.

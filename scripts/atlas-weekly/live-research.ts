@@ -12,13 +12,17 @@ for (const [host, publisher] of Object.entries({
   "www.nba.com": "NBA", "docs.anthropic.com": "Anthropic", "platform.claude.com": "Anthropic",
   "platform.openai.com": "OpenAI", "developers.openai.com": "OpenAI",
   "arstechnica.com": "Ars Technica", "learn.microsoft.com": "Microsoft",
-  "ai.google.dev": "Google", "cloud.google.com": "Google", "docs.aws.amazon.com": "AWS",
+  "docs.github.com": "GitHub", "ai.google.dev": "Google", "cloud.google.com": "Google", "docs.aws.amazon.com": "AWS",
 })) sources.set(host, publisher);
 
 function publisherFor(url: URL): string | undefined {
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.search) return;
   if (url.hostname === "aistudio.google.com") return url.pathname.startsWith("/docs/") ? "Google" : undefined;
   return sources.get(url.hostname);
+}
+
+export function approvedEditorialUrl(value: string): boolean {
+  return URL.canParse(value) && !sensitiveEditorialText(value) && Boolean(publisherFor(new URL(value)));
 }
 
 function readableText(html: string): string {
@@ -68,6 +72,7 @@ export async function researchTopic(input: {
   primary: SourceRecord; writer: Writer; cwd: string;
   search?: typeof discoverSources; fetchPage?: typeof fetch;
   record?: RecordAgentCall;
+  requestedUrls?: readonly string[];
 }): Promise<ResearchReport> {
   const { primary, writer, cwd, search = discoverSources, fetchPage = fetch } = input;
   const report: ResearchReport = { sources: [], queries: [], limitations: [] };
@@ -91,6 +96,7 @@ Prefer direct announcements, official documentation, and independent evidence th
 Allowed result hosts: ${[...sources.keys()].join(", ")}, and aistudio.google.com/docs/ only.
 Return only a JSON array of { "url": "...", "excerpt": "verbatim passage, 60 to 650 characters", "relevance": "how this passage helps answer the question" }.
 Provide one passage per page. Return [] if no relevant page was read.
+${input.requestedUrls?.length ? `Use only these requested pages, and return one verbatim passage for each: ${JSON.stringify(input.requestedUrls)}` : ""}
 Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
   } catch (error) {
     report.limitations.push(error instanceof LaunchBudgetExceeded ? error.message : "Live search was unavailable or did not return a usable response.");
@@ -98,6 +104,8 @@ Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
   }
 
   const seen = new Set([primary.canonicalUrl]);
+  const requested = new Set(input.requestedUrls?.map(canonicalUrl));
+  const verifiedRequested = new Set<string>();
   if (!found.length) report.limitations.push("Search returned no supporting candidates.");
   for (const [index, hit] of found.slice(0, 3).entries()) {
     const failure = (reason: string) => report.limitations.push(`Supporting candidate ${index + 1}: ${reason}.`);
@@ -106,6 +114,7 @@ Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
       continue;
     }
     const url = canonicalUrl(hit.url);
+    if (requested.size && !requested.has(url)) { failure("not a requested page"); continue; }
     if (!url || seen.has(url)) { failure("invalid or duplicate URL"); continue; }
     const location = new URL(hit.url);
     location.hash = "";
@@ -136,6 +145,7 @@ Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
       failure("missing title or relevance, or privacy check failed");
       continue;
     }
+    verifiedRequested.add(url);
     seen.add(url);
     seen.add(finalUrl);
     report.sources.push({
@@ -144,6 +154,10 @@ Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
       implication: hit.relevance, supplementFor: primary.canonicalUrl,
       evidenceRole: commentary.has(publisher) ? "commentary" : "primary",
     });
+  }
+  if (verifiedRequested.size < requested.size) {
+    report.sources = [];
+    report.limitations.push("At least one requested URL did not pass verification; no edition is eligible.");
   }
   if (!report.sources.length) report.limitations.push("No additional source passed page and relevance verification.");
   return report;

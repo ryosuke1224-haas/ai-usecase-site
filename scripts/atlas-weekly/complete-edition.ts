@@ -14,14 +14,14 @@ import { stagingDatabaseTarget } from "./run-options";
 import { selectWriter } from "./writer";
 
 async function main() {
-  const [environment, edition, id, ...extra] = process.argv.slice(2);
+  const [environment, edition, id, artifactRoot, ...extra] = process.argv.slice(2);
   if ((environment !== "--staging" && environment !== "--production") || !/^\d{4}-W\d{2}(?:-r\d+)?$/.test(edition ?? "") ||
       !isReviewId(id ?? "") || extra.length) {
-    throw new Error("Usage: atlas:edition -- (--staging|--production) WEEK DRAFT_ID");
+    throw new Error("Usage: atlas:edition -- (--staging|--production) WEEK DRAFT_ID [ARTIFACT_ROOT]");
   }
   const checkout = process.cwd();
-  const target = environment === "--staging" ? stagingDatabaseTarget(checkout) : undefined;
-  const root = target ? path.join(checkout, "test-results", "atlas-weekly-staging") : checkout;
+  const target = environment === "--staging" ? stagingDatabaseTarget(process.env.ATLAS_STAGING_CONFIG_ROOT ?? checkout) : undefined;
+  const root = artifactRoot ? path.resolve(artifactRoot) : target ? path.join(checkout, "test-results", "atlas-weekly-staging") : checkout;
   if (!target) loadAtlasLocalEnv();
   const db = weeklyDatabaseClient(target);
   const writer = selectWriter();

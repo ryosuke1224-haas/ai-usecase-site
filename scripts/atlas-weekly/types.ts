@@ -40,6 +40,8 @@ export type SourceRecord = {
   evergreen?: boolean;
   editorialType?: EditorialType;
   editorialPlan?: EditorialPlan;
+  /** An editor-supplied assignment identifier, never a factual source. */
+  assignment?: true;
   internal?: boolean;
   publicationEligible?: boolean;
   tags?: string[];

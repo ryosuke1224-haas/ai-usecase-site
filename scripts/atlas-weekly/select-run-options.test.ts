@@ -95,8 +95,8 @@ test("dry run is bounded and staging only exports write authorization after conf
   assert.match(cancelled.stdout, /ARGS=\[\]/);
 });
 
-test("dashboard and exit need no writer and clear inherited run options", windows, (t) => {
-  for (const [key, action] of [["5", "dashboard"], ["6", "exit"]]) {
+test("dashboard, exit, and on-demand selection need no writer and clear inherited run options", windows, (t) => {
+  for (const [key, action] of [["5", "dashboard"], ["6", "exit"], ["7", "editorial"]]) {
     const { status, stdout } = select(t, key);
     assert.equal(status, 0, stdout);
     assert.ok(stdout.includes(`ACTION=[${action}]`));

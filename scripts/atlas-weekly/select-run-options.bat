@@ -11,7 +11,8 @@ echo 3. Dry run
 echo 4. Staging smoke test
 echo 5. Open Admin Dashboard
 echo 6. Exit
-"%SystemRoot%\System32\choice.exe" /c 123456 /n /m "Select a run mode [1-6]: "
+echo 7. On-demand articles
+"%SystemRoot%\System32\choice.exe" /c 1234567 /n /m "Select a run mode [1-7]: "
 set "selection=%ERRORLEVEL%"
 if "%selection%"=="1" goto writer_menu
 if "%selection%"=="2" (
@@ -25,6 +26,7 @@ if "%selection%"=="3" (
 if "%selection%"=="4" goto staging
 if "%selection%"=="5" goto dashboard
 if "%selection%"=="6" goto quit
+if "%selection%"=="7" goto editorial
 goto cancelled
 
 :staging
@@ -70,6 +72,9 @@ exit /b 1
 
 :selected
 endlocal & set "ATLAS_WEEKLY_ACTION=run" & set "ATLAS_WRITER=%writer%" & set "ATLAS_WEEKLY_ARGS=%weeklyArgs%" & exit /b 0
+
+:editorial
+endlocal & set "ATLAS_WEEKLY_ACTION=editorial" & set "ATLAS_WEEKLY_ARGS=" & exit /b 0
 
 :dashboard
 endlocal & set "ATLAS_WEEKLY_ACTION=dashboard" & set "ATLAS_WEEKLY_ARGS=" & exit /b 0
