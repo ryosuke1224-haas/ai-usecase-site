@@ -1,6 +1,7 @@
 import "server-only";
 
 import { performanceProducts, shippedBlueprintPage } from "./catalog";
+import { articlePath, type ArticleLocale } from "@/src/lib/blog/locale";
 import { loadArticleReviews } from "@/src/lib/blog/store";
 import { relatedBlueprintLinks } from "@/src/lib/blog/model";
 import { noteApplied } from "./editorial";
@@ -35,6 +36,8 @@ export type ConsoleData = {
 };
 
 function articleItem(row: {
+  locale: ArticleLocale;
+  translationGroup: string | null;
   id: string;
   slug: string;
   title: string;
@@ -51,17 +54,19 @@ function articleItem(row: {
   publishedAt: string | null;
   editorialEnabled: boolean;
 }): ReviewItem {
-  const related = relatedBlueprintLinks(row.relatedBlueprints)[0] ?? null;
+  const related = relatedBlueprintLinks(row.relatedBlueprints, row.locale)[0] ?? null;
   const noted = sourceLinks(row.reviewNote);
   return {
     id: row.id,
+    locale: row.locale,
+    translationGroup: row.translationGroup,
     type: "BLOG",
     title: row.title,
     summary: row.summary,
     status: row.status,
     createdAt: row.createdAt,
     qa: row.reviewNote ? `メモ: ${row.reviewNote}` : "メモはまだありません。",
-    previewHref: row.status === "PUBLISHED" ? safePreviewPath(`/ja/blog/${row.slug}`) : null,
+    previewHref: row.status === "PUBLISHED" ? safePreviewPath(articlePath(row.locale, row.slug)) : null,
     relatedHref: related?.href ?? null,
     relatedLabel: related?.titleJa ?? null,
     mutable: true,

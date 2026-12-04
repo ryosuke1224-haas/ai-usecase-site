@@ -1,17 +1,19 @@
 import "server-only";
 
 import { createServiceRoleClient } from "@/src/lib/supabase/admin";
+import type { ArticleLocale } from "./locale";
 import { parsePublicArticle, type PublicArticle } from "./model";
 
 const PUBLIC_COLUMNS =
-  "id, slug, title, summary, body, category, source_urls, related_blueprints, status, published_at, featured, display_author, seo_title, seo_description, updated_at";
+  "locale, translation_group, id, slug, title, summary, body, category, source_urls, related_blueprints, status, published_at, featured, display_author, seo_title, seo_description, updated_at";
 
-export async function loadPublishedArticles(): Promise<PublicArticle[] | null> {
+export async function loadPublishedArticles(locale: ArticleLocale = "ja"): Promise<PublicArticle[] | null> {
   try {
     const supabase = createServiceRoleClient();
     const { data, error } = await supabase
       .from("articles")
       .select(PUBLIC_COLUMNS)
+      .eq("locale", locale)
       .eq("status", "PUBLISHED")
       .order("published_at", { ascending: false });
     if (error || !data) return null;
@@ -24,12 +26,13 @@ export async function loadPublishedArticles(): Promise<PublicArticle[] | null> {
   }
 }
 
-export async function loadPublishedArticle(slug: string): Promise<PublicArticle | null> {
+export async function loadPublishedArticle(slug: string, locale: ArticleLocale = "ja"): Promise<PublicArticle | null> {
   try {
     const supabase = createServiceRoleClient();
     const { data, error } = await supabase
       .from("articles")
       .select(PUBLIC_COLUMNS)
+      .eq("locale", locale)
       .eq("slug", slug)
       .eq("status", "PUBLISHED")
       .maybeSingle();
@@ -41,19 +44,21 @@ export async function loadPublishedArticle(slug: string): Promise<PublicArticle 
 }
 
 /** Status only. Bodies and titles stay off the operations dashboard counts. */
-export async function loadSitemapArticles(): Promise<{ slug: string; status: string; publishedAt: string | null }[]> {
+export async function loadSitemapArticles(): Promise<{ slug: string; locale: ArticleLocale; translationGroup: string | null; status: string; publishedAt: string | null }[]> {
   try {
     const supabase = createServiceRoleClient();
     const { data, error } = await supabase
       .from("articles")
-      .select("slug, status, published_at")
+      .select("slug, locale, translation_group, status, published_at")
       .eq("status", "PUBLISHED");
     if (error || !data) return [];
     return data.flatMap((row) => {
-      const record = row as { slug?: unknown; status?: unknown; published_at?: unknown };
+      const record = row as { slug?: unknown; locale?: unknown; translation_group?: unknown; status?: unknown; published_at?: unknown };
       if (typeof record.slug !== "string" || typeof record.status !== "string") return [];
       return [{
         slug: record.slug,
+        locale: record.locale === "en" ? "en" as const : "ja" as const,
+        translationGroup: typeof record.translation_group === "string" ? record.translation_group : null,
         status: record.status,
         publishedAt: typeof record.published_at === "string" ? record.published_at : null,
       }];
@@ -64,6 +69,8 @@ export async function loadSitemapArticles(): Promise<{ slug: string; status: str
 }
 
 export type ArticleReviewRow = {
+  locale: ArticleLocale;
+  translationGroup: string | null;
   id: string;
   slug: string;
   title: string;
@@ -82,7 +89,7 @@ export type ArticleReviewRow = {
 };
 
 const REVIEW_COLUMNS = "id, slug, title, summary, status, review_note, created_at, related_blueprints, source_urls";
-const EDITORIAL_COLUMNS = `${REVIEW_COLUMNS}, body, editorial_note, proposed_body, editorial_applied_note, published_at`;
+const EDITORIAL_COLUMNS = `locale, translation_group, ${REVIEW_COLUMNS}, body, editorial_note, proposed_body, editorial_applied_note, published_at`;
 
 function articleReviewRow(record: Record<string, unknown>, editorialEnabled: boolean): ArticleReviewRow | null {
   if (typeof record.id !== "string" || typeof record.title !== "string" || typeof record.status !== "string") return null;
@@ -94,6 +101,8 @@ function articleReviewRow(record: Record<string, unknown>, editorialEnabled: boo
     : [];
   return {
     id: record.id,
+    locale: record.locale === "en" ? "en" : "ja",
+    translationGroup: typeof record.translation_group === "string" ? record.translation_group : null,
     slug: typeof record.slug === "string" ? record.slug : "",
     title: record.title,
     summary: typeof record.summary === "string" ? record.summary : "",
@@ -213,4 +222,34 @@ export async function loadArticleStatuses(): Promise<{ status: string }[] | null
   } catch {
     return null;
   }
+}
+
+export async function loadPublishedArticlePair(article: PublicArticle): Promise<PublicArticle[]> {
+  if (!article.translationGroup) return [article];
+  try {
+    const { data, error } = await createServiceRoleClient().from("articles")
+      .select(PUBLIC_COLUMNS).eq("translation_group", article.translationGroup).eq("status", "PUBLISHED");
+    if (!error && data) return data.flatMap((row) => {
+      const edition = parsePublicArticle(row as Record<string, unknown>);
+      return edition ? [edition] : [];
+    });
+  } catch { /* The primary article remains available. */ }
+  return [article];
+}
+
+export async function createMissingArticleDraft(id: string): Promise<boolean> {
+  const { data, error } = await createServiceRoleClient().rpc("create_article_edition_draft", { source_id: id });
+  return !error && typeof data === "string";
+}
+
+export async function approveArticleEditions(group: string): Promise<string[]> {
+  const { data, error } = await createServiceRoleClient().rpc("approve_article_editions", { group_id: group });
+  return !error && Array.isArray(data) ? data : [];
+}
+
+export async function saveEditionDraft(id: string, title: string, summary: string, body: string): Promise<boolean> {
+  const { data, error } = await createServiceRoleClient().from("articles")
+    .update({ title, summary, body, seo_title: title.slice(0, 60), seo_description: summary.slice(0, 140) })
+    .eq("id", id).eq("status", "DRAFT").not("translation_group", "is", null).select("id");
+  return !error && data?.length === 1;
 }

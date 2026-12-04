@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { ArticleLocale } from "../../src/lib/blog/locale";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { blueprintCatalog } from "../../src/lib/blueprints";
@@ -45,10 +47,17 @@ export function researchPackage(input: {
   research: readonly SourceRecord[];
   products: readonly KnownProduct[];
   report?: ResearchReport;
+  locale?: ArticleLocale;
+  sibling?: { title: string; summary: string; body: string };
+  editorDraft?: { title: string; summary: string; body: string };
 }) {
   const { root, edition, primary, research, products } = input;
   if (!/^\d{4}-W\d{2}(?:-dry)?(?:-r\d+)?$/.test(edition)) throw new Error("Invalid Atlas Weekly edition.");
-  const id = sourceSlug(edition, primary.canonicalUrl);
+  const topic = sourceSlug(edition, primary.canonicalUrl);
+  const locale = input.locale ?? "ja";
+  const id = locale === "en" ? topic + "-en" : topic;
+  const hash = createHash("sha256").update(topic).digest("hex");
+  const translationGroup = `${hash.slice(0,8)}-${hash.slice(8,12)}-8${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
   const editionDir = path.join(weeklyDir(root), edition);
   const researchDir = path.join(editionDir, "research", id);
   const outputDir = path.join(editionDir, "drafts");
@@ -77,7 +86,10 @@ export function researchPackage(input: {
     if (!item.productSlug || !products.some(({ slug }) => slug === item.productSlug)) return [];
     return [{ slug: item.productSlug, title: item.title, scope: item.summary, access: item.access }];
   });
-  const instructions = `${EDITORIAL_INSTRUCTIONS}
+  const guidance = locale === "en"
+    ? EDITORIAL_INSTRUCTIONS.replace("original Japanese editorial", "original English editorial") + "\nWrite every reader-facing field in English. Adapt terminology and clearly hypothetical examples for English readers. Do not infer regional availability or pricing. Omit numeric worked examples unless supported by the supplied evidence."
+    : EDITORIAL_INSTRUCTIONS;
+  const instructions = `${guidance}
 Address the editorial question and reader value. Develop the selected thesis when provided. The comparison with
 the alternative explains the editorial choice. Use supporting techniques in proportion to their role in that thesis.
 If a revision assignment changes the thesis, follow its framing within the same evidence and safety limits.
@@ -89,6 +101,10 @@ For weak evidence use {"status":"rejected","reason":"..."} in the JSON file.
 `;
   const briefFile = {
     id,
+    locale,
+    sibling: input.sibling && { title: input.sibling.title, summary: input.sibling.summary, body: input.sibling.body },
+    editorDraft: input.editorDraft,
+    localization: input.sibling ? "Use the sibling and any editor draft as editorial context only. Verify all factual claims against the accompanying evidence." : undefined,
     question: editorial.centralQuestion,
     editorial,
     additionalResearch: input.report && {
@@ -116,7 +132,7 @@ For weak evidence use {"status":"rejected","reason":"..."} in the JSON file.
   const category = editorial.category;
   return {
     candidate: {
-      id, researchDir, outputDir, category, blueprintSlugs: catalog.map(({ slug }) => slug), primaryUrl: primary.canonicalUrl,
+      id, locale, translationGroup, researchDir, outputDir, category, blueprintSlugs: catalog.map(({ slug }) => slug), primaryUrl: primary.canonicalUrl,
       implementationPaths: briefFile.implementationResources.map(({ path }) => path),
       sourceUrls: sources.map(({ url }) => url),
       claimsByUrl: Object.fromEntries(sources.map(({ url, quantitativeClaims }) => [url, quantitativeClaims])),

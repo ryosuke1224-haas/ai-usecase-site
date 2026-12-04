@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "feature/atlas-editorial-v2": false
+      "feature/atlas-editorial-v2": false,
+      "feature/atlas-bilingual-editorial": false
     }
   }
 }

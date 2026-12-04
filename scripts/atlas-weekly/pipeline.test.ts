@@ -185,3 +185,21 @@ test("weekly command does not publish, send, deploy, or create Stripe objects", 
   assert.match(readFileSync("scripts/atlas-weekly/index.ts", "utf8"), /--rerun/);
   assert.match(readFileSync("scripts/atlas-weekly/index.ts", "utf8"), /Completed week reused/);
 });
+
+test("bilingual drafting shares a topic and evidence without duplicating research", async (t) => {
+  const root = testRoot(t);
+  const seed = source();
+  const observed: Array<{ id: string; locale: string; group: string; sources: string[] }> = [];
+  const testDeps = deps(root, async () => [seed]);
+  const state = { ...createRun(NOW, "bilingual-fixture"), language: "both" as const, stage: "BLOG_DRAFT" as const,
+    selected: [seed], research: [seed] };
+  const finished = await advance(state, { ...testDeps, writeArticle: async ({ candidate }) => {
+    observed.push({ id: candidate.id, locale: candidate.locale, group: candidate.translationGroup, sources: candidate.sourceUrls });
+    return { status: "rejected", reason: "Fixture ends before QA." };
+  }, enrichTopic: async () => { throw new Error("Drafting must not restart research"); } });
+  assert.notEqual(finished.status, "failed");
+  assert.deepEqual(observed.map((edition) => edition.locale), ["ja", "en"]);
+  assert.equal(observed[0].group, observed[1].group);
+  assert.notEqual(observed[0].id, observed[1].id);
+  assert.deepEqual(observed[0].sources, observed[1].sources);
+});

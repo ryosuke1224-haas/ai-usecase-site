@@ -77,6 +77,9 @@ export async function decideReview(formData: FormData): Promise<void> {
     redirect(noticePath(formData, "refused"));
   }
 
+  if (target === "blog" && action === "approve" && "translationGroup" in current && current.translationGroup && (current.status !== "READY_FOR_REVIEW" || ("proposedBody" in current && Boolean(current.proposedBody)))) {
+    redirect(noticePath(formData, "refused"));
+  }
   const decision = reviewDecision(current.status, action, note);
   if (!decision.ok) {
     refreshAdminViews(formData);

@@ -302,6 +302,8 @@ function checkDraft(candidate: ResearchCandidate, output: Output): Outcome {
   }
   const draft: BlogDraft = {
       slug: candidate.id,
+      locale: candidate.locale,
+      translationGroup: candidate.translationGroup,
       title, summary, body: markdown, sourceUrls: [...new Set(sourceUrls.filter((url) => !url.startsWith("atlas-note:")))],
       category: candidate.category,
       relatedBlueprints: [...new Set(relatedBlueprints)],

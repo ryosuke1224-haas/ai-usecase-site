@@ -1,3 +1,4 @@
+import type { ArticleLocale, ArticleLanguageMode } from "../../src/lib/blog/locale";
 import type { EditorialWorkspaceItem } from "../../src/lib/admin/editorial-workspace";
 
 export const WEEKLY_STAGES = [
@@ -49,6 +50,8 @@ export type SourceRecord = {
 export type ResearchReport = { queries: string[]; sources: SourceRecord[]; limitations: string[] };
 
 export type BlogDraft = {
+  locale?: ArticleLocale;
+  translationGroup?: string;
   slug: string;
   title: string;
   summary: string;
@@ -115,6 +118,7 @@ export type WeeklyCounts = {
 };
 
 export type WeeklyState = {
+  language?: ArticleLanguageMode;
   writerVersion?: 1;
   pendingDrafts?: string[];
   writerRejections?: QaDecision[];

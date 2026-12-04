@@ -39,6 +39,8 @@ export type ReviewItem = {
   mutable: boolean;
   source: "articles" | "newsletter_issues" | "review_items" | "atlas-memory";
   sources?: string[];
+  locale?: "ja" | "en";
+  translationGroup?: string | null;
   editorial?: {
     note: string;
     applied: boolean;
@@ -58,7 +60,7 @@ export function isReviewId(value: string): boolean {
   return UUID.test(value);
 }
 
-const SAFE_PATH = /^\/(?:ja\/blog\/[a-z0-9-]+|ja\/blueprints\/[a-z0-9-]+|blueprints\/[a-z0-9-]+)$/;
+const SAFE_PATH = /^\/(?:(?:ja|en)\/blog\/[a-z0-9-]+|(?:ja|en)\/blueprints\/[a-z0-9-]+|blueprints\/[a-z0-9-]+)$/;
 
 export function safePreviewPath(value: string | null | undefined): string | null {
   if (!value || !SAFE_PATH.test(value)) return null;

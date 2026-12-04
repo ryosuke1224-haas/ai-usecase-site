@@ -19,6 +19,7 @@ function navLinks(locale: UiLocale | null) {
   if (locale === "ja") {
     links.splice(2, 0, { href: "/ja/blog", label: "ブログ" }, { href: "/ja/newsletter", label: "ニュースレター" });
   }
+  if (locale !== "ja") links.splice(2, 0, { href: "/en/blog", label: "Blog" });
   return links;
 }
 

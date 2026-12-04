@@ -1,3 +1,4 @@
+import { articleLocales } from "../../src/lib/blog/locale";
 import { blueprintCandidates, newsletterDraft, type KnownProduct } from "./drafts";
 import { fieldNoteSources } from "./editorial-brief";
 import { improveArticle, type editorialReviewSettings } from "./editorial-review";
@@ -229,40 +230,53 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
       const write = deps.writeArticle ?? writeArticle;
       const editorialRuns = { ...active.editorialRuns };
       const workspace = [];
-      for (const [index, { candidate, brief }] of packages.entries()) {
-        if (brief.editorial.rejection) {
-          writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [brief.editorial.rejection] });
-          if (!inputs[index].primary.internal) workspace.push({
-            slug: candidate.id, title: inputs[index].primary.title, status: "RESEARCH_BLOCKED",
-            qa: [brief.editorial.rejection], research: reports[candidate.primaryUrl]?.limitations.slice(0, 30),
-            revisions: ["Find directly relevant verified evidence or assign a narrower angle."],
-          });
-          continue;
-        }
-        const { writer, editorialReview: settings } = deps;
-        if (settings && writer && writer !== "none") {
-          const result = await withCandidateBudget(candidate.id, packages.length, () => improveArticle({
-            ...inputs[index], writer, settings, write, record: deps.recordAgentCall,
-            verify: (draft, sources) => reviewItems({
-              now, sources: [...active.research, ...sources], blogs: [draft], newsletter: null,
-              blueprints: [], knownUrls: deps.knownUrls, knownTitles: deps.knownTitles,
-              knownSlugs: deps.products.map((product) => product.slug),
-            })[0].reasons,
-          }));
-          reports[candidate.primaryUrl] = result.report;
-          if (!inputs[index].primary.internal) workspace.push(result.workspace);
-          editorialRuns[candidate.id] = { accepted: Boolean(result.draft), score: result.score, quality: result.quality, ...result.calls };
-          if (result.draft) blogs.push(result.draft);
-          else writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [result.reason] });
-          continue;
-        }
-        const outcome = await withCandidateBudget(candidate.id, packages.length,
-          () => write({ writer: writer ?? "none", candidate, record: deps.recordAgentCall }));
-        if (outcome.status === "failed") return fail(active, now, `${candidate.id}: ${outcome.reason}`);
-        if (outcome.status === "pending") pendingDrafts.push(candidate.id);
-        if (outcome.status === "draft") blogs.push(outcome.draft);
-        if (outcome.status === "rejected") {
-          writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [outcome.reason] });
+      for (const [index, pkg] of packages.entries()) {
+        const locales = articleLocales(active.language ?? "ja");
+        let sibling: BlogDraft | undefined;
+        for (const [editionIndex, locale] of locales.entries()) {
+          const editionInput = { ...inputs[index], locale, sibling, report: reports[inputs[index].primary.canonicalUrl] };
+          const editionPackage = locale === "ja" ? pkg : researchPackage(editionInput);
+          const { candidate, brief } = editionPackage;
+          if (locale === "en") saveResearchPackage(editionPackage);
+          if (brief.editorial.rejection) {
+            writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [brief.editorial.rejection] });
+            if (!inputs[index].primary.internal) workspace.push({
+              slug: candidate.id, title: inputs[index].primary.title, status: "RESEARCH_BLOCKED",
+              qa: [brief.editorial.rejection], research: reports[candidate.primaryUrl]?.limitations.slice(0, 30),
+              revisions: ["Find directly relevant verified evidence or assign a narrower angle."],
+            });
+            continue;
+          }
+          const { writer, editorialReview: settings } = deps;
+          if (settings && writer && writer !== "none") {
+            const result = await withCandidateBudget(pkg.candidate.id, packages.length, () => improveArticle({
+              ...editionInput, writer, settings, write, record: deps.recordAgentCall,
+              reserveForSibling: editionIndex === 0 && locales.length === 2 ? 2 : 0,
+              reuseResearchOnly: editionIndex > 0,
+              verify: (draft, sources) => reviewItems({
+                now, sources: [...active.research, ...sources], blogs: [draft], newsletter: null,
+                blueprints: [], knownUrls: deps.knownUrls, knownTitles: deps.knownTitles,
+                knownSlugs: deps.products.map((product) => product.slug),
+              })[0].reasons,
+            }));
+            reports[candidate.primaryUrl] = result.report;
+            if (!inputs[index].primary.internal) workspace.push(result.workspace);
+            editorialRuns[candidate.id] = { accepted: Boolean(result.draft), score: result.score, quality: result.quality, ...result.calls };
+            if (result.draft) {
+              sibling ??= result.draft;
+              blogs.push(result.draft);
+            }
+            else writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [result.reason] });
+            continue;
+          }
+          const outcome = await withCandidateBudget(candidate.id, packages.length,
+            () => write({ writer: writer ?? "none", candidate, record: deps.recordAgentCall }));
+          if (outcome.status === "failed") return fail(active, now, `${candidate.id}: ${outcome.reason}`);
+          if (outcome.status === "pending") pendingDrafts.push(candidate.id);
+          if (outcome.status === "draft") blogs.push(outcome.draft);
+          if (outcome.status === "rejected") {
+            writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [outcome.reason] });
+          }
         }
       }
       if (pendingDrafts.length > 0) return { ...active, pendingDrafts, updatedAt: now.toISOString() };
@@ -305,7 +319,7 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
       const byUrl = new Map(active.research.map((source) => [source.canonicalUrl, source]));
       passingBlogs.sort((left, right) => blogTopicStrength(right, byUrl.get(right.canonicalUrl))
         - blogTopicStrength(left, byUrl.get(left.canonicalUrl)));
-      const newsletter = newsletterDraft(active.weekKey, passingBlogs);
+      const newsletter = newsletterDraft(active.weekKey, passingBlogs.filter((blog) => blog.locale !== "en"));
       const passingUrls = new Set(passingBlogs.flatMap((blog) => blog.sourceUrls));
       const qa = [...(active.writerRejections ?? []), ...qaWithoutLetter];
       const editorialWorkspace = active.editorialWorkspace?.map((item) => {

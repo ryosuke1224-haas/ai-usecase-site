@@ -4,7 +4,8 @@ import {
   getAllDataSourceSlugs,
   getAllUseCaseSlugs,
 } from "@/src/content/load-published";
-import { publishedSitemapPaths } from "@/src/lib/blog/model";
+import { articleLanguageAlternates, articlePath } from "@/src/lib/blog/locale";
+import { isPublicArticle, publishedSitemapPaths } from "@/src/lib/blog/model";
 import { loadSitemapArticles } from "@/src/lib/blog/store";
 import { BUSINESS_AREAS } from "@/src/lib/business-areas";
 import { isComingSoonMode } from "@/src/lib/site-mode";
@@ -33,6 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     "",
     "/ja/blog",
+    "/en/blog",
     "/ja/newsletter",
     "/business-areas",
     "/use-cases",
@@ -86,7 +88,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let articleRoutes: MetadataRoute.Sitemap = [];
   try {
     const articles = await loadSitemapArticles();
+    const publicArticles = articles.filter(isPublicArticle);
+    const byPath = new Map(publicArticles.map((article) => [articlePath(article.locale, article.slug), article]));
+    const byGroup = Map.groupBy(publicArticles.filter((article) => article.translationGroup), (article) => article.translationGroup);
     articleRoutes = publishedSitemapPaths(articles).map((path) => ({
+      alternates: { languages: articleLanguageAlternates(byGroup.get(byPath.get(path)?.translationGroup ?? null) ?? [], SITE_URL) },
       url: `${SITE_URL}${path}`,
       lastModified: new Date(),
       changeFrequency: "weekly",

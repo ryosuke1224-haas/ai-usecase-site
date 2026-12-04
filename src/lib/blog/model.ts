@@ -1,3 +1,4 @@
+import { articlePath, type ArticleLocale } from "./locale";
 import { shippedBlueprintPage } from "@/src/lib/admin/catalog";
 import { japaneseUseCase } from "@/src/lib/i18n/catalog-labels";
 import { isArticleImplementationPath } from "./implementation-resources";
@@ -18,6 +19,8 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export type PublicArticle = {
   id: string;
+  locale?: ArticleLocale;
+  translationGroup?: string | null;
   slug: string;
   title: string;
   summary: string;
@@ -50,7 +53,8 @@ export function isArticleCategory(value: string): value is ArticleCategory {
   return ARTICLE_CATEGORIES.some((item) => item.id === value);
 }
 
-export function articleCategoryLabel(category: ArticleCategory): string {
+export function articleCategoryLabel(category: ArticleCategory, locale: ArticleLocale = "ja"): string {
+  if (locale === "en") return { "ai-news": "AI News", "us-tech": "US Tech", "practical-ai": "Practical AI", technical: "Technical Explainers" }[category];
   return ARTICLE_CATEGORIES.find((item) => item.id === category)?.label ?? category;
 }
 
@@ -92,10 +96,10 @@ export function summarizeArticles(rows: { status: string }[]): {
   return counts;
 }
 
-export function publishedSitemapPaths(articles: { slug: string; status: string; publishedAt: string | null }[]): string[] {
+export function publishedSitemapPaths(articles: { slug: string; locale?: ArticleLocale; status: string; publishedAt: string | null }[]): string[] {
   return articles
     .filter((article) => isPublicArticle(article) && SLUG.test(article.slug))
-    .map((article) => `/ja/blog/${article.slug}`);
+    .map((article) => articlePath(article.locale ?? "ja", article.slug));
 }
 
 function httpUrl(value: string): string | null {
@@ -133,6 +137,8 @@ export function parsePublicArticle(row: Record<string, unknown>): PublicArticle 
   if (typeof row.id !== "string" || row.id.length === 0) return null;
   return {
     id: row.id,
+    locale: row.locale === "en" ? "en" : "ja",
+    translationGroup: typeof row.translation_group === "string" ? row.translation_group : null,
     slug: row.slug,
     title: row.title.trim(),
     summary: row.summary.trim(),
@@ -149,15 +155,15 @@ export function parsePublicArticle(row: Record<string, unknown>): PublicArticle 
   };
 }
 
-export function relatedBlueprintLinks(slugs: readonly string[]): RelatedBlueprint[] {
+export function relatedBlueprintLinks(slugs: readonly string[], locale: ArticleLocale = "ja"): RelatedBlueprint[] {
   const seen = new Set<string>();
   const links: RelatedBlueprint[] = [];
   for (const slug of slugs) {
     if (seen.has(slug) || !SLUG.test(slug) || !shippedBlueprintPage(slug)) continue;
-    const titleJa = japaneseUseCase(slug)?.title;
-    if (!titleJa || titleJa === slug) continue;
+    const titleJa = locale === "ja" ? japaneseUseCase(slug)?.title : undefined;
+    if (locale === "ja" && (!titleJa || titleJa === slug)) continue;
     seen.add(slug);
-    links.push({ slug, titleJa, href: `/ja/blueprints/${slug}` });
+    links.push({ slug, titleJa: titleJa ?? slug.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" "), href: `/${locale}/blueprints/${slug}` });
   }
   return links;
 }
@@ -228,11 +234,11 @@ export function selectFeatured(articles: readonly PublicArticle[]): PublicArticl
   return articles.find((article) => article.featured) ?? articles[0] ?? null;
 }
 
-export function formatArticleDate(iso: string): string {
+export function formatArticleDate(iso: string, locale: ArticleLocale = "ja"): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
+  return new Intl.DateTimeFormat(locale === "ja" ? "ja-JP" : "en-US", {
+    timeZone: locale === "ja" ? "Asia/Tokyo" : "UTC",
     year: "numeric",
     month: "long",
     day: "numeric",

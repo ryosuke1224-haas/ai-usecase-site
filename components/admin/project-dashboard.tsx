@@ -1,3 +1,4 @@
+import { runEditorial } from "@/src/lib/admin/editorial-actions";
 import Link from "next/link";
 import { EditorialForm } from "@/components/admin/editorial-form";
 import { ReviewForm } from "@/components/admin/review-form";
@@ -70,7 +71,7 @@ function ItemCard({
   const sources = item.sources ?? [];
   return (
     <article className="rounded-2xl border border-border/80 bg-card p-4">
-      <p className="text-xs text-muted">{reviewTypeLabel(item.type)} · {reviewStatusLabel(item.status)}</p>
+      <p className="text-xs text-muted">{item.locale ? item.locale.toUpperCase() + " / " : ""}{reviewTypeLabel(item.type)} · {reviewStatusLabel(item.status)}</p>
       <h3 className="mt-1 text-sm font-semibold">{item.title}</h3>
       <p className="mt-2 text-sm leading-relaxed text-muted">{item.summary}</p>
       <p className="mt-2 text-xs text-muted">{item.createdAt ?? "日付なし"} · {item.qa}</p>
@@ -112,12 +113,53 @@ function ItemCard({
         {item.previewHref ? <Link className="font-medium text-accent hover:underline" href={item.previewHref}>公開プレビュー</Link> : "公開プレビューなし"}
         {item.relatedHref ? <> · <Link className="font-medium text-accent hover:underline" href={item.relatedHref}>{item.relatedLabel ?? "関連"}</Link></> : null}
       </p>
-      {target === "blog" ? <EditorialForm item={item} section={section} range={range} /> : null}
-      {target ? <ReviewForm item={item} target={target} section={section} range={range} /> : (
+      {target === "blog" && item.translationGroup && item.status === "DRAFT" ? (
+        <form action={runEditorial} className="mt-3 grid gap-2">
+          <input type="hidden" name="id" value={item.id} />
+          <input type="hidden" name="section" value={section} />
+          <input type="hidden" name="range" value={range} />
+          <p className="text-xs text-muted">Draft ID: {item.id}</p>
+          <label>Title <input className="block w-full border" name="title" maxLength={200} defaultValue={item.title} required /></label>
+          <label>Summary <textarea className="block w-full border" name="summary" maxLength={500} defaultValue={item.summary} required /></label>
+          <label>Article <textarea className="block w-full border" name="body" rows={10} maxLength={40000} defaultValue={body ?? ""} required /></label>
+          <button name="intent" value="save_edition">Save edition draft</button>
+        </form>
+      ) : null}
+      {target === "blog" && !(item.translationGroup && item.status === "DRAFT") ? <EditorialForm item={item} section={section} range={range} /> : null}
+      {target && !(item.translationGroup && item.status === "DRAFT") ? <ReviewForm item={item} target={target} section={section} range={range} /> : (
         <p className="mt-3 text-xs leading-relaxed text-muted">この記録は手元の Atlas memory にあります。確認項目として保存されるまで、ここでは判断を記録できません。</p>
       )}
     </article>
   );
+}
+
+function ArticleEditions({ articles, section, range }: {
+  articles: ReviewItem[];
+  section: AdminSection;
+  range: DashboardRange;
+}) {
+  const groups = Map.groupBy(articles, (item) => item.translationGroup ?? item.id);
+  return <section className="mt-10 space-y-4" aria-label="Article editions">
+    <h3 className="text-lg font-semibold">Article editions</h3>
+    {[...groups].map(([id, editions]) => {
+      const [first] = editions;
+      const create = editions.length === 1 && ["READY_FOR_REVIEW", "APPROVED", "PUBLISHED"].includes(first.status);
+      const approve = editions.length === 2 && editions.every((item) => item.status === "READY_FOR_REVIEW");
+      return <div key={id} className="rounded-xl border border-border p-3">
+        <div className="grid gap-3 lg:grid-cols-2">
+          {editions.map((item) => <ItemCard key={item.id} item={item} section={section} range={range} />)}
+        </div>
+        {create || approve ? <form action={runEditorial} className="mt-3">
+          <input type="hidden" name="id" value={first.id} />
+          <input type="hidden" name="section" value={section} />
+          <input type="hidden" name="range" value={range} />
+          <button name="intent" value={approve ? "approve_pair" : "create_edition"} className="rounded-lg border px-3 py-2 text-sm">
+            {approve ? "Approve both editions" : first.locale === "ja" ? "Create English draft" : "Create Japanese draft"}
+          </button>
+        </form> : null}
+      </div>;
+    })}
+  </section>;
 }
 
 const FUTURE_ACTIONS = [
@@ -201,7 +243,10 @@ export function ProjectDashboard({
             )}
           </section>
         ) : null}
-        {section === "review" ? <EditorialWorkspace items={consoleData.editorialWorkspace} /> : null}
+        {section === "review" ? <>
+          <EditorialWorkspace items={consoleData.editorialWorkspace} />
+          <ArticleEditions articles={consoleData.articles} section={section} range={range} />
+        </> : null}
         {section === "content" ? (
           <section aria-labelledby="content-heading">
             <h2 id="content-heading" className="text-xl font-semibold tracking-tight">Content</h2>

@@ -170,7 +170,7 @@ function rejectWeakerDuplicateTopics(
 
   const kept: BlogDraft[] = [];
   for (const candidate of provisional) {
-    const overlap = kept.find((item) => overlappingBlogTopics(item, candidate.blog));
+    const overlap = kept.find((item) => (item.locale ?? "ja") === (candidate.blog.locale ?? "ja") && overlappingBlogTopics(item, candidate.blog));
     if (!overlap) {
       kept.push(candidate.blog);
       continue;
@@ -193,11 +193,13 @@ export function reviewItems(input: {
   knownTitles: readonly string[];
 }): QaDecision[] {
   const byUrl = new Map(input.sources.map((source) => [source.canonicalUrl, source]));
-  const seen = new Set(input.knownUrls);
-  const publishers = new Set<string>();
+  const seenByLocale = { ja: new Set(input.knownUrls), en: new Set(input.knownUrls) };
+  const publishersByLocale = { ja: new Set<string>(), en: new Set<string>() };
   const decisions: QaDecision[] = [];
 
   for (const blog of input.blogs) {
+    const seen = seenByLocale[blog.locale ?? "ja"];
+    const publishers = publishersByLocale[blog.locale ?? "ja"];
     const source = byUrl.get(blog.canonicalUrl);
     const reasons = [
       ...storyProblems(source, input.now, seen),

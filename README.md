@@ -182,3 +182,41 @@ Outside dry run, only QA-passing items can be inserted as `READY_FOR_REVIEW`. Ex
 ## Deploy on Vercel
 
 Standard Next.js deployment. Ensure `npm run build` (which runs validation) passes in CI.
+
+### Bilingual editorial editions
+
+Weekly defaults to both languages. Use `--language ja`, `--language en`, or
+`--language both` with the normal Weekly options. Both editions share the topic
+and verified evidence. Each needs a writer and an independent reviewer. A capped
+bilingual run reserves five launches per topic plus one planner launch, so a
+10-launch smoke run can fully evaluate one topic in both languages.
+
+In Admin Review, Article editions groups the Japanese and English records and
+keeps approval and publication separate for each. Create a missing draft from
+its eligible sibling. For a Weekly article with a retained local evidence
+package, fill or rework that draft using:
+
+```powershell
+npm.cmd run atlas:edition -- --staging 2026-W49 <draft-id>
+```
+
+The command uses two launches and accepts only an existing DRAFT with a matching
+eligible sibling and verified research in the saved week. It preserves concurrent
+edits and queues the result only after validation. Use `--production` only after
+rollout approval. Legacy articles without retained evidence can have manual
+translation drafts, but those need a separate evidence and review workflow before
+they can enter the queue.
+
+The existing newsletter has one subscriber row per email, Japanese-only signup
+sources, and one manually reviewed issue per slug. For bilingual newsletter
+support, add a subscriber language preference with Japanese as the legacy
+default, keep email identity and unsubscribe status shared, and create
+independently reviewed issues keyed by week and locale. Include only matching
+published articles in an issue intended for distribution. This release preserves
+the Japanese draft path and adds no English signup, scheduling, or email delivery.
+
+Before rollout, apply only the article-edition migration, stage the bilingual
+app, and verify the signed-in pair workflow. Keep the current Weekly checkout
+until the migration and app are live. Keep a rollback build that queries articles
+by locale before publishing pairs that share a slug. The earlier Japanese-only
+build queries by slug alone.

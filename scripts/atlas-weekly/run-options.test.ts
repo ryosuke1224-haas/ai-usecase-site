@@ -12,7 +12,7 @@ test("staging requires explicit authorization and cannot raise smoke caps", () =
   assert.throws(() => weeklyRunOptions(["--staging-smoke"]), /allow-staging-writes/);
   const staging = ["--staging-smoke", "--allow-staging-writes"];
   assert.deepEqual(weeklyRunOptions(staging), {
-    dryRun: false, staging: true, checkStaging: false, edition: undefined, rerun: true, maxCandidates: 2, maxModelLaunches: 10,
+    language: "both", dryRun: false, staging: true, checkStaging: false, edition: undefined, rerun: true, maxCandidates: 2, maxModelLaunches: 10,
   });
   for (const extra of [["--dry-run"], ["--edition", "2026-W49"], ["--max-candidates", "3"], ["--max-model-launches", "11"]]) {
     assert.throws(() => weeklyRunOptions([...staging, ...extra]));

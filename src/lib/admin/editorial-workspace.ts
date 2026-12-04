@@ -2,6 +2,8 @@ import { z } from "zod";
 import { leaksEditorialCalibration, sensitiveEditorialText } from "../../../scripts/atlas-weekly/editorial-safety";
 
 export const editorialWorkspaceSchema = z.object({
+  locale: z.enum(["ja", "en"]).optional(),
+  translationGroup: z.string().uuid().optional(),
   slug: z.string().max(100).regex(/^[a-z0-9-]+$/),
   title: z.string().max(500),
   status: z.enum(["READY_FOR_REVIEW", "NEEDS_CHANGES", "RESEARCH_BLOCKED"]),

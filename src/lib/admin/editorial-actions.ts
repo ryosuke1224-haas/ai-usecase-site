@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/src/lib/auth";
 import {
   acceptArticleProposal,
+  createMissingArticleDraft,
+  approveArticleEditions,
+  saveEditionDraft,
   clearArticleProposal,
   loadArticleReviews,
   publishApprovedArticle,
@@ -21,6 +24,7 @@ import {
 } from "./editorial";
 import { adminProjectHref, parseAdminSection, parseDashboardRange } from "./range";
 import { recordAdminAction } from "./review-store";
+import { leaksEditorialCalibration, sensitiveEditorialText } from "@/scripts/atlas-weekly/editorial-safety";
 import { isReviewId } from "./review";
 
 function noticePath(formData: FormData, notice: string): string {
@@ -56,6 +60,33 @@ export async function runEditorial(formData: FormData): Promise<void> {
     });
   };
 
+  if (intent === "create_edition") {
+    const created = await createMissingArticleDraft(id);
+    redirect(noticePath(formData, created ? "saved" : "refused"));
+  }
+  if (intent === "save_edition") {
+    const title = String(formData.get("title") ?? "").trim();
+    const summary = String(formData.get("summary") ?? "").trim();
+    const body = String(formData.get("body") ?? "").trim();
+    if (!title || !summary || !body || title.length > 200 || summary.length > 500 || body.length > 40000
+      || sensitiveEditorialText([title, summary, body].join("\n")) || leaksEditorialCalibration([title, summary, body].join("\n"))) {
+      redirect(noticePath(formData, "refused"));
+    }
+    const saved = await saveEditionDraft(id, title, summary, body);
+    redirect(noticePath(formData, saved ? "saved" : "refused"));
+  }
+  if (intent === "approve_pair") {
+    if (!current.translationGroup) redirect(noticePath(formData, "refused"));
+    const approved = await approveArticleEditions(current.translationGroup);
+    if (approved.length !== 2) redirect(noticePath(formData, "refused"));
+    await Promise.all(approved.map(async (targetId) => recordAdminAction({
+      actorEmail, action: "approve", targetType: "blog", targetId,
+      targetTitle: rows.find((row) => row.id === targetId)?.title ?? "",
+      fromStatus: "READY_FOR_REVIEW", toStatus: "APPROVED", note: "",
+    })));
+    redirect(noticePath(formData, "saved"));
+  }
+
   if (intent === "save" || intent === "apply") {
     const parsed = saveEditorialNote(String(formData.get("editorial_note") ?? ""));
     if (!parsed.ok) redirect(noticePath(formData, "note"));
@@ -76,9 +107,11 @@ export async function runEditorial(formData: FormData): Promise<void> {
   if (intent === "accept") {
     const accepted = acceptRevision({ status: current.status, proposedBody: current.proposedBody });
     if (!accepted.ok) redirect(noticePath(formData, "refused"));
-    const result = await acceptArticleProposal(id, current.status, accepted.status, accepted.body, current.editorialNote);
+    const status = current.translationGroup ? "DRAFT" : accepted.status;
+    if (sensitiveEditorialText(accepted.body) || leaksEditorialCalibration(accepted.body)) redirect(noticePath(formData, "refused"));
+    const result = await acceptArticleProposal(id, current.status, status, accepted.body, current.editorialNote);
     if (result !== "saved") redirect(noticePath(formData, result === "missing" ? "unchanged" : "unavailable"));
-    await log("accept_revision", accepted.status, current.editorialNote);
+    await log("accept_revision", status, current.editorialNote);
     redirect(noticePath(formData, "accepted"));
   }
 

@@ -1,3 +1,4 @@
+import type { ArticleLanguageMode } from "../../src/lib/blog/locale";
 import fs from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
@@ -28,18 +29,20 @@ export function weeklyRunOptions(args: readonly string[]) {
     }
     return n;
   }
+  const language = value("--language") ?? "both";
+  if (language !== "ja" && language !== "en" && language !== "both") throw new Error("Use --language ja, en, or both.");
   const edition = value("--edition");
   if ((staging && (dryRun || !authorize || edition !== undefined)) || (!staging && authorize)) {
     throw new Error("Staging smoke requires --allow-staging-writes, a fresh edition, and its own run mode.");
   }
   const switches = new Set(["--dry-run", "--rerun", "--staging-smoke", "--allow-staging-writes", "--check-staging"]);
-  const valued = new Set(["--edition", "--max-candidates", "--max-model-launches"]);
+  const valued = new Set(["--language", "--edition", "--max-candidates", "--max-model-launches"]);
   for (let i = 0; i < args.length; i++) {
     if (valued.has(args[i])) i++;
     else if (!switches.has(args[i])) throw new Error("Unrecognized Atlas Weekly option.");
   }
   return {
-    dryRun, staging, checkStaging, edition, rerun: staging || args.includes("--rerun"),
+    language: language as ArticleLanguageMode, dryRun, staging, checkStaging, edition, rerun: staging || args.includes("--rerun"),
     maxCandidates: cap("--max-candidates", staging ? 2 : undefined),
     maxModelLaunches: cap("--max-model-launches", staging ? 10 : undefined),
   };

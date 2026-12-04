@@ -38,7 +38,7 @@ async function research(now: Date): Promise<{ records: SourceRecord[]; errors: s
 
 async function main() {
   const options = weeklyRunOptions(process.argv.slice(2));
-  const { dryRun, staging, rerun, edition, maxCandidates, maxModelLaunches } = options;
+  const { dryRun, staging, rerun, edition, maxCandidates, maxModelLaunches, language } = options;
   const checkout = process.cwd();
   const target = staging || options.checkStaging ? stagingDatabaseTarget(checkout) : undefined;
   if (options.checkStaging) {
@@ -59,7 +59,14 @@ async function main() {
     console.log("Completed week reused. Pass --rerun to generate a new edition.");
     return;
   }
-  if (maxCandidates !== undefined && state.selected.length > maxCandidates) {
+  if (process.argv.includes("--language") && state.language && state.language !== language) throw new Error("Use the saved language mode or start a new edition.");
+  state.language ??= state.completed.length ? "ja" : language;
+  const candidateCap = state.language === "both" && maxModelLaunches !== undefined
+    ? Math.min(maxCandidates ?? Infinity, Math.max(1, Math.floor((maxModelLaunches - 1) / 5))) : maxCandidates;
+  if (state.language === "both" && maxModelLaunches !== undefined && maxModelLaunches < 6) {
+    throw new Error("Both languages need at least six model launches for one fully reviewed topic.");
+  }
+  if (candidateCap !== undefined && state.selected.length > candidateCap) {
     throw new Error("The saved edition exceeds the requested candidate cap. Start a fresh edition with --rerun.");
   }
   if (!state.completed.includes("RESEARCH")) state.errors = [];
@@ -92,7 +99,7 @@ async function main() {
     knownUrls: known.urls,
     knownTitles: known.titles,
     dryRun,
-    maxCandidates,
+    maxCandidates: candidateCap,
     fetchSources: async () => fetched?.records ?? state.research,
     planTopics: writer === "none" ? undefined : (pool) => planEditorialTopics(writer, root, pool, undefined, recordAgentCall),
     enrichTopic: writer === "none" ? undefined : (primary) => researchTopic({ primary, writer, cwd: root, record: recordAgentCall }),
