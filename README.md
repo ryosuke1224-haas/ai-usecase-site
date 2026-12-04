@@ -136,6 +136,12 @@ For role-specific model settings use `ATLAS_CODEX_<ROLE>_MODEL` and `ATLAS_CODEX
 
 Edition history, revisions, and verified additional research stay local under `editorial-reviews/`. Optional new Blueprint ideas are stored in private draft metadata there. Existing product recommendations and implementation links are optional and use the catalog supplied in the article brief.
 
+The Admin Review page includes a read-only editorial workspace. Safe weekly records show the draft, score, evidence and QA failures, reviewer notes, revision suggestions, and any internal Blueprint idea. Records marked `NEEDS_CHANGES` or `RESEARCH_BLOCKED` never enter the article approval and publish workflow. The service-role-only weekly run table stores the workspace projection. Raw model responses and privacy-flagged records stay local.
+
+For unsourced fictional numbers, use the `## 架空の試算` section and the labeled assumption and calculation rows documented in the research package. Calculations use declared operands and exact arithmetic. Factual quantities in the surrounding text still need cited evidence.
+
+The Gemini smoke test saved zero verified supporting pages and a generic rejection, with no raw search candidates available for exact historical diagnosis. A public follow-up found the announcement links directly to AI Studio documentation and confirmed that the older Google developer documentation URL for the Interactions overview issues a 301 to AI Studio. The former verifier disallowed that host and rejected redirects. Weekly verification now permits the approved documentation subtree and validates each same-publisher redirect and final verbatim excerpt. Candidate-specific failure reasons are recorded. An empty evidence package allows one search for the proposed alternative angle before the topic is deferred.
+
 Outside dry run, only QA-passing items can be inserted as `READY_FOR_REVIEW`. Existing queue sources and titles, including rejected ones, are checked for duplicates. Reviewers should check the brief's editorial questions against the full draft, including the originality of the analysis and the strength of its evidence. Approval and publishing are separate human actions in the admin console.
 
 ## Deploy on Vercel

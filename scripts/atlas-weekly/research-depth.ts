@@ -5,7 +5,7 @@ export function normalizeClaim(claim: string): string {
 }
 
 export function quantitativeClaims(text: string): string[] {
-  return text.match(/(?:[$¥][^\S\r\n]*\d+(?:[.,]\d+)*|(?<![a-z0-9_.,])\d+(?:[.,]\d+)*[^\S\r\n]*(?:%|％|\$(?![a-z_])|usd|jpy|円))/gi) ?? [];
+  return text.normalize("NFKC").match(/(?:[$¥][^\S\r\n]*\d+(?:[.,]\d+)*|(?<![a-z0-9_.,])\d+(?:[.,]\d+)*[^\S\r\n]*(?:%|\$(?![a-z_])|usd|jpy|[千万億]?円|個|件|倍|時間))/gi) ?? [];
 }
 
 const LOW_VALUE = [

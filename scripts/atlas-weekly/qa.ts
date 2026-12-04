@@ -1,5 +1,6 @@
 import { editorialFailures, hasFabricatedFirstPerson, hasMetaEditorialLanguage, paraphrasesSource, titleRepeatsSource } from "./editorial";
-import { isAuthoritativePublisher, normalizeClaim, quantitativeClaims, supportingSourcesRelevant } from "./research-depth";
+import { isAuthoritativePublisher, quantitativeClaims, supportingSourcesRelevant } from "./research-depth";
+import { quantitativeFailures } from "./quantitative-validation";
 import { tipByUrl } from "./tips";
 import { leaksEditorialCalibration, sensitiveEditorialText } from "./editorial-safety";
 import { isArticleImplementationPath } from "../../src/lib/blog/implementation-resources";
@@ -22,12 +23,6 @@ export function nearDuplicate(left: string, right: string): boolean {
 
 function normalizeText(value: string): string {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
-}
-
-function unsupported(body: string, source: string): boolean {
-  const claims = quantitativeClaims(body);
-  const supported = new Set(quantitativeClaims(source).map(normalizeClaim));
-  return claims.some((claim) => !supported.has(normalizeClaim(claim)));
 }
 
 function storyProblems(source: SourceRecord | undefined, now: Date, seen: Set<string>): string[] {
@@ -216,7 +211,11 @@ export function reviewItems(input: {
       ...blog.sourceUrls.map((url) => input.sources.find((item) => item.canonicalUrl === url && item.supplementFor === blog.canonicalUrl)?.summary
         ?? byUrl.get(url)?.summary ?? ""),
     ].join("\n");
-    if (source && unsupported([blog.title, blog.summary, blog.body].join("\n"), citedEvidence)) reasons.push("unsupported claim");
+    if (source) {
+      reasons.push(...quantitativeFailures([blog.title, blog.summary, blog.editorialTakeaway].join("\n"),
+        blog.body, quantitativeClaims(citedEvidence)).map((reason) =>
+        reason === "unsupported quantitative claim" ? "unsupported claim" : reason));
+    }
     if (input.knownTitles.some((title) =>
       normalizeText(title) === normalizeText(blog.title) || nearDuplicate(title, blog.title))) {
       reasons.push("near-duplicate article");

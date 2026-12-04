@@ -372,7 +372,7 @@ test("live research requires an actual page match and never fetches unapproved d
     },
     fetchPage: async (url, options) => {
       visited.push(String(url));
-      assert.equal(options?.redirect, "error");
+      assert.equal(options?.redirect, "manual");
       const body = String(url).endsWith("docs/") ? excerpt : "Different content.";
       return new Response(`<title>Microsoft version history</title><p>${body}</p>`, { headers: { "content-type": "text/html" } });
     },

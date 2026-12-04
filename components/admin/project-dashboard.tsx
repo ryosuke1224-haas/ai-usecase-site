@@ -12,6 +12,7 @@ import {
 } from "@/components/admin/monitor-sections";
 import { ArticleBody } from "@/components/blog/article-body";
 import type { ConsoleData } from "@/src/lib/admin/load-console";
+import { EditorialWorkspace } from "./editorial-workspace";
 import type { DashboardModel } from "@/src/lib/admin/dashboard-model";
 import { ADMIN_SECTIONS, adminProjectHref, type AdminSection, type DashboardRange } from "@/src/lib/admin/range";
 import { reviewStatusLabel, reviewTypeLabel } from "@/src/lib/admin/review-labels";
@@ -200,6 +201,7 @@ export function ProjectDashboard({
             )}
           </section>
         ) : null}
+        {section === "review" ? <EditorialWorkspace items={consoleData.editorialWorkspace} /> : null}
         {section === "content" ? (
           <section aria-labelledby="content-heading">
             <h2 id="content-heading" className="text-xl font-semibold tracking-tight">Content</h2>

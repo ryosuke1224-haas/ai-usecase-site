@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { QueueInsert, QueueWrite, WeeklyState } from "./types";
+import { safeEditorialWorkspace } from "../../src/lib/admin/editorial-workspace";
+import { leaksEditorialCalibration, sensitiveEditorialText } from "./editorial-safety";
 
 function client() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
@@ -79,14 +81,7 @@ export function supabaseQueue(): QueueWrite | null {
 export async function rememberRun(state: WeeklyState): Promise<void> {
   const supabase = client();
   if (!supabase) return;
-  const remoteState = {
-    ...state,
-    research: state.research.filter((source) => !source.internal),
-    selected: state.selected.filter((source) => !source.internal),
-    blogs: state.blogs.filter((draft) => !draft.canonicalUrl.startsWith("atlas-note:")),
-    researchReports: Object.fromEntries(Object.entries(state.researchReports ?? {})
-      .filter(([url]) => !url.startsWith("atlas-note:"))),
-  };
+  const remoteState = { editorialWorkspace: safeEditorialWorkspace(state.editorialWorkspace) };
   const { error } = await supabase.from("atlas_weekly_runs").upsert({
     run_id: state.runId,
     week_key: state.weekKey,
@@ -95,7 +90,7 @@ export async function rememberRun(state: WeeklyState): Promise<void> {
     started_at: state.startedAt,
     finished_at: state.finishedAt,
     counts: state.counts,
-    errors: state.errors,
+    errors: state.errors.filter((error) => !sensitiveEditorialText(error) && !leaksEditorialCalibration(error)),
     state: remoteState,
   }, { onConflict: "week_key" });
   if (error) throw new Error("Weekly run history was not saved.");

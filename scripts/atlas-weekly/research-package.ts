@@ -23,6 +23,10 @@ can do, or could change in their work. Explain what AI contributes in that conte
 For an explanation, make the mechanism and implications clear. For a tutorial, enable the promised outcome.
 For business analysis, make the change in work or opportunity concrete. Use verification in proportion to the
 claims and keep test procedures secondary unless evaluating something is itself the reader's goal.
+Source factual numerical claims. For an optional fictional calculation, use the exact heading
+"## 架空の試算", then list inputs as "- 仮定（架空）: 値引き率 = 5%" and calculations as
+"- 試算: 10000円 × 5% = 500円". Declare each operand as an assumption or prior result in that section.
+Use one operation per row (+, −, ×, ÷) with exact results. Keep unsourced quantities out of surrounding prose.
 Simple diagrams, tables and before-and-after examples are optional. Express them as readable text with short
 paragraphs, headings, or bullet lists. The article renderer does not render Mermaid, Markdown tables, fenced
 code, or images as visuals. Use only approved references and give the editor separate asset instructions if needed.

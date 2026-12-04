@@ -14,7 +14,7 @@ import { hasFabricatedFirstPerson } from "./editorial";
 import { editorialCalibration } from "./editorial-context";
 import { codexResult, editorialAgentSettings, withCursorModel, type EditorialRole, type RecordAgentCall } from "./agent-settings";
 import { leaksEditorialCalibration, sensitiveEditorialText } from "./editorial-safety";
-import { normalizeClaim, quantitativeClaims } from "./research-depth";
+import { quantitativeFailures } from "./quantitative-validation";
 import type { ResearchCandidate } from "./research-package";
 import type { BlogDraft, SourceRecord } from "./types";
 
@@ -78,9 +78,9 @@ const responseSchema = z.discriminatedUnion("status", [metadataSchema.extend({ m
 
 type Output = z.infer<typeof responseSchema>;
 type Outcome =
-  | { status: "draft"; draft: BlogDraft }
+  | { status: "draft"; draft: BlogDraft; opportunity?: z.infer<typeof metadataSchema>["blueprintOpportunity"] }
   | { status: "pending" }
-  | { status: "rejected" | "failed"; reason: string };
+  | { status: "rejected" | "failed"; reason: string; preview?: BlogDraft };
 
 type Execute = (launch: CursorLaunch, env: NodeJS.ProcessEnv, timeoutMs: number, options: {
   echo: false;
@@ -295,16 +295,10 @@ function checkDraft(candidate: ResearchCandidate, output: Output): Outcome {
       || hasFabricatedFirstPerson(text)) {
     return { status: "failed", reason: "Writer exposed an internal role or fabricated personal experience." };
   }
-  const permittedClaims = new Set(sourceUrls.flatMap((url) => candidate.claimsByUrl[url] ?? []).map(normalizeClaim));
-  if (quantitativeClaims(text).some((claim) => !permittedClaims.has(normalizeClaim(claim)))) {
-    return { status: "failed", reason: "Writer used an unsupported quantitative claim." };
-  }
   if (/^#{1,6}\s*(?:出典|ソース|資料|source)\s*[1-9１-９]/im.test(markdown)) {
     return { status: "failed", reason: "Writer organized the article source by source." };
   }
-  return {
-    status: "draft",
-    draft: {
+  const draft: BlogDraft = {
       slug: candidate.id,
       title, summary, body: markdown, sourceUrls: [...new Set(sourceUrls.filter((url) => !url.startsWith("atlas-note:")))],
       category: candidate.category,
@@ -316,8 +310,17 @@ function checkDraft(candidate: ResearchCandidate, output: Output): Outcome {
       editorialType: candidate.editorialType,
       editorialTakeaway: practicalTakeaway,
       internal: candidate.internal,
-    },
   };
+  const numbers = quantitativeFailures([title, summary, practicalTakeaway].join("\n"), markdown,
+    sourceUrls.flatMap((url) => candidate.claimsByUrl[url] ?? []));
+  if (numbers.length) return {
+    status: "failed",
+    reason: numbers.includes("unsupported quantitative claim")
+      ? "Writer used an unsupported quantitative claim."
+      : "Writer used an invalid hypothetical assumption or calculation.",
+    preview: draft,
+  };
+  return { status: "draft", draft, opportunity: blueprintOpportunity };
 }
 
 export async function writeArticle({

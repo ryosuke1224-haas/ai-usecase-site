@@ -6,6 +6,8 @@ import { editorialPool, selectEdition } from "./research";
 import { researchPackage, saveResearchPackage } from "./research-package";
 import { writeArticle, type Writer } from "./writer";
 import type { RecordAgentCall } from "./agent-settings";
+import { safeEditorialWorkspace } from "../../src/lib/admin/editorial-workspace";
+import { sensitiveEditorialText } from "./editorial-safety";
 import {
   WEEKLY_STAGES,
   emptyCounts,
@@ -167,12 +169,28 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
     }
     if (stage === "RESEARCH_PACKAGE" || stage === "BLOG_DRAFT") {
       const reports = { ...active.researchReports };
+      let selected = active.selected;
       if (stage === "RESEARCH_PACKAGE" && deps.enrichTopic) {
+        selected = [];
         for (const primary of active.selected) {
-          reports[primary.canonicalUrl] ??= await deps.enrichTopic(primary);
+          const report = reports[primary.canonicalUrl] ?? await deps.enrichTopic(primary);
+          reports[primary.canonicalUrl] = report;
+          const alternative = primary.editorialPlan?.alternativeAngle;
+          if (!primary.internal && !primary.evergreen && !report.sources.length && alternative && primary.editorialPlan &&
+              !sensitiveEditorialText([primary.title, alternative].join("\n"))) {
+            const candidate = { ...primary, editorialPlan: { ...primary.editorialPlan,
+              question: alternative, thesis: alternative, readerValue: alternative,
+              queries: [`"${primary.title}" official documentation`, alternative].map((query) => query.slice(0, 220)) } };
+            const recovery = await deps.enrichTopic(candidate);
+            reports[primary.canonicalUrl] = { ...recovery, queries: [...new Set([...report.queries, ...recovery.queries])],
+              limitations: [...report.limitations, "Tried the alternative editorial angle with a new public search.", ...recovery.limitations] };
+            selected.push(recovery.sources.length ? candidate : primary);
+          } else {
+            selected.push(primary);
+          }
         }
       }
-      const inputs = active.selected.map((primary) => ({
+      const inputs = selected.map((primary) => ({
         root: deps.root,
         edition: active.weekKey,
         primary,
@@ -183,7 +201,9 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
       const packages = inputs.map(researchPackage);
       if (stage === "RESEARCH_PACKAGE") {
         for (const pkg of packages) saveResearchPackage(pkg);
-        return finishStage(active, stage, now, { researchReports: reports });
+        const selectedByUrl = new Map(selected.map((primary) => [primary.canonicalUrl, primary]));
+        return finishStage(active, stage, now, { selected, researchReports: reports,
+          research: active.research.map((source) => selectedByUrl.get(source.canonicalUrl) ?? source) });
       }
 
       const blogs: BlogDraft[] = [];
@@ -191,9 +211,15 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
       const writerRejections: QaDecision[] = [];
       const write = deps.writeArticle ?? writeArticle;
       const editorialRuns = { ...active.editorialRuns };
+      const workspace = [];
       for (const [index, { candidate, brief }] of packages.entries()) {
         if (brief.editorial.rejection) {
           writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [brief.editorial.rejection] });
+          if (!inputs[index].primary.internal) workspace.push({
+            slug: candidate.id, title: inputs[index].primary.title, status: "RESEARCH_BLOCKED",
+            qa: [brief.editorial.rejection], research: reports[candidate.primaryUrl]?.limitations.slice(0, 30),
+            revisions: ["Find directly relevant verified evidence or assign a narrower angle."],
+          });
           continue;
         }
         if (deps.editorialReview && deps.writer && deps.writer !== "none") {
@@ -206,6 +232,7 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
             })[0].reasons,
           });
           reports[candidate.primaryUrl] = result.report;
+          if (!inputs[index].primary.internal) workspace.push(result.workspace);
           editorialRuns[candidate.id] = { accepted: Boolean(result.draft), score: result.score, quality: result.quality, ...result.calls };
           if (result.draft) blogs.push(result.draft);
           else writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [result.reason] });
@@ -225,6 +252,7 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
         writerRejections,
         researchReports: reports,
         editorialRuns,
+        editorialWorkspace: safeEditorialWorkspace(workspace),
         blogs,
         counts: { ...active.counts, blogs: blogs.length },
       });
@@ -261,6 +289,12 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
       const newsletter = newsletterDraft(active.weekKey, passingBlogs);
       const passingUrls = new Set(passingBlogs.flatMap((blog) => blog.sourceUrls));
       const qa = [...(active.writerRejections ?? []), ...qaWithoutLetter];
+      const editorialWorkspace = active.editorialWorkspace?.map((item) => {
+        const reasons = qa.find((decision) => decision.kind === "blog" && decision.slug === item.slug)?.reasons ?? [];
+        return reasons.length && item.status === "READY_FOR_REVIEW"
+          ? { ...item, status: "NEEDS_CHANGES" as const, qa: [...new Set([...(item.qa ?? []), ...reasons])].slice(0, 20) }
+          : item;
+      });
       if (newsletter) {
         const reasons: string[] = [];
         if (newsletter.sourceUrls.some((url) => !passingUrls.has(url))) reasons.push("newsletter cites evidence outside passing articles");
@@ -269,6 +303,7 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
       return finishStage(active, stage, now, {
         newsletter,
         qa,
+        editorialWorkspace,
         counts: {
           ...active.counts,
           newsletter: newsletter ? 1 : 0,

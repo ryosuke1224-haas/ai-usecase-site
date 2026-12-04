@@ -1,3 +1,5 @@
+import type { EditorialWorkspaceItem } from "../../src/lib/admin/editorial-workspace";
+
 export const WEEKLY_STAGES = [
   "RESEARCH",
   "SELECT",
@@ -117,6 +119,7 @@ export type WeeklyState = {
   pendingDrafts?: string[];
   writerRejections?: QaDecision[];
   researchReports?: Record<string, ResearchReport>;
+  editorialWorkspace?: EditorialWorkspaceItem[];
   editorialRuns?: Record<string, {
     /** Eligibility for human review. Approval remains a separate action. */
     accepted: boolean;

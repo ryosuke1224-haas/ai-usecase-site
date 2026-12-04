@@ -154,7 +154,7 @@ export async function runSpecAgent(input: {
     constraints: constraints(candidate.id),
   };
   writeJson(specPath, spec);
-  return { spec, specPath, command };
+  return { spec, specPath, command: command ?? "Injected Spec Agent" };
 }
 
 export function writeBuildTask(spec: BlueprintSpec): { task: AgentTask; taskPath: string } {

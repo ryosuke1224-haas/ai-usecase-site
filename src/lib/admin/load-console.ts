@@ -9,6 +9,7 @@ import { nextOperationsAction, productOperationRows, type AtlasRunSummary, type 
 import { readAtlasMemory } from "./read-atlas";
 import { loadAdminActions, loadStoredReviewItems, type AdminActionRow } from "./review-store";
 import { loadWeeklyRuns } from "./weekly-runs";
+import type { EditorialWorkspaceItem } from "./editorial-workspace";
 import {
   candidateReviewStatus,
   historyReviewItems,
@@ -22,6 +23,7 @@ import {
 export type ConsoleData = {
   storage: "ready" | "unavailable";
   queue: ReviewItem[];
+  editorialWorkspace: EditorialWorkspaceItem[];
   publishPending: ReviewItem[];
   completed: ReviewItem[];
   articles: ReviewItem[];
@@ -165,10 +167,11 @@ export async function loadConsole(): Promise<ConsoleData> {
   const queue = queueItems(allItems);
   const publishPending = publishPendingItems(allItems);
   const completed = historyReviewItems(allItems);
-  const runs = mergeRuns(memory.runs, weeklyRuns);
+  const runs = mergeRuns(memory.runs, weeklyRuns.runs);
   return {
     storage,
     queue,
+    editorialWorkspace: weeklyRuns.workspace,
     publishPending,
     completed,
     articles: articleItems,
