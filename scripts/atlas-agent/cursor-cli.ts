@@ -3,10 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import {
-  CLEANUP_DEADLINE_MS,
   destroyStdio,
   isPidAlive,
-  stopProcessTree,
+  stopProcessTreeAsync,
 } from "./process-lifecycle";
 
 export { CLEANUP_DEADLINE_MS, destroyStdio, isPidAlive, stopProcessTree } from "./process-lifecycle";
@@ -137,7 +136,7 @@ export type AgentRunIo = {
 
 const defaultIo: AgentRunIo = {
   spawn,
-  stopTree: stopProcessTree,
+  stopTree: stopProcessTreeAsync,
   now: () => performance.now(),
   wallNow: () => Date.now(),
   interval: (fn, ms) => setInterval(fn, ms),
@@ -169,14 +168,13 @@ export function runCursorAgent(
     let stdout = "";
     let stderr = "";
     let settled = false;
-    let cleanupTimer: unknown;
     const startedMono = io.now();
     const startedWall = io.wallNow();
     const settle = (finish: () => void) => {
       if (settled) return;
       settled = true;
       io.clearInterval(watchdog);
-      io.clearTimer(cleanupTimer);
+      io.clearTimer(deadlineTimer);
       io.destroyStdio(child);
       try {
         child.unref?.();
@@ -187,13 +185,8 @@ export function runCursorAgent(
     };
     const expire = () => {
       if (settled) return;
-      io.stopTree(child);
-      io.destroyStdio(child);
-      if (child.pid && io.isPidAlive(child.pid)) io.stopTree(child);
-      const finishTimeout = () => settle(() => reject(timeoutErrorForRole(role, timeoutMs)));
-      // Return the timeout result even if close/stdio never arrive.
-      cleanupTimer = io.setTimer(finishTimeout, CLEANUP_DEADLINE_MS);
-      finishTimeout();
+      settle(() => reject(timeoutErrorForRole(role, timeoutMs)));
+      try { io.stopTree(child); } catch { /* The process may already have exited. */ }
     };
     const watchdog = io.interval(() => {
       if (settled) return;
@@ -201,6 +194,7 @@ export function runCursorAgent(
       const wall = io.wallNow() - startedWall;
       if (mono >= timeoutMs || wall >= timeoutMs) expire();
     }, 1000);
+    const deadlineTimer = io.setTimer(expire, timeoutMs);
     const decoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") };
     const push = (target: "stdout" | "stderr", chunk: Buffer) => {
       const text = decoders[target].write(chunk);

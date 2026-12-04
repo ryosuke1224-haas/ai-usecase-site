@@ -84,6 +84,28 @@ export function stopProcessTree(child: ChildProcess): void {
   destroyStdio(child);
 }
 
+/** Keep the Windows tree-kill command off the agent watchdog's critical path. */
+export function stopProcessTreeAsync(child: ChildProcess): void {
+  if (process.platform !== "win32" || !child.pid) {
+    stopProcessTree(child);
+    return;
+  }
+  const fallback = () => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    try { child.kill("SIGKILL"); } catch { /* The child may have exited. */ }
+  };
+  const killer = spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+    windowsHide: true,
+    stdio: "ignore",
+  });
+  const timer = setTimeout(() => {
+    try { killer.kill(); } catch { /* The helper may have exited. */ }
+    fallback();
+  }, TASKKILL_TIMEOUT_MS);
+  killer.once("error", () => { clearTimeout(timer); fallback(); });
+  killer.once("close", (code) => { clearTimeout(timer); if (code !== 0) fallback(); });
+}
+
 export function looksLikeBuilderTimeoutLog(line: string): boolean {
   return /BUILDER_TIMEOUT/.test(line) && !/RESEARCH_AGENT_TIMEOUT|SPEC_AGENT_TIMEOUT|SCORING_AGENT_TIMEOUT/.test(line);
 }

@@ -36,7 +36,7 @@ function fakeIo(state: {
   cleanup?: () => void;
 }): AgentRunIo {
   return {
-    spawn: () => fakeChild(),
+    spawn: (() => fakeChild()) as AgentRunIo["spawn"],
     stopTree: () => {
       state.stopped += 1;
       state.alive = false;
@@ -145,6 +145,17 @@ test("timeout path returns without waiting for a missing close event", async () 
   });
   assert.ok(Date.now() - started < 1_000);
   assert.equal(state.destroyed, true);
+});
+
+test("a direct deadline rejects even when the watchdog and Windows cleanup fail", async () => {
+  const state = { mono: 0, wall: 0, stopped: 0, alive: true, cleanup: undefined as (() => void) | undefined };
+  const io = fakeIo(state);
+  io.stopTree = () => { throw new Error("taskkill unavailable"); };
+  const pending = runCursorAgent({ command: "agent", args: [], shell: false, display: "agent" },
+    process.env, 950, { echo: false, role: "spec", io });
+  state.cleanup?.();
+  await assert.rejects(pending, AgentTimeoutError);
+  assert.equal(state.cleanup, undefined);
 });
 
 test("a wall-clock sleep jump still expires the watchdog at the configured limit", async () => {
