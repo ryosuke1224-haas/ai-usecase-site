@@ -15,6 +15,7 @@ import { editorialCalibration } from "./editorial-context";
 import { codexResult, editorialAgentSettings, withCursorModel, type EditorialRole, type RecordAgentCall } from "./agent-settings";
 import { leaksEditorialCalibration, sensitiveEditorialText } from "./editorial-safety";
 import { quantitativeFailures } from "./quantitative-validation";
+import { LaunchBudgetExceeded, reserveModelLaunch } from "./launch-budget";
 import type { ResearchCandidate } from "./research-package";
 import type { BlogDraft, SourceRecord } from "./types";
 
@@ -168,6 +169,7 @@ async function executeEditorial(
   writer: Exclude<Writer, "none">, role: EditorialRole, requested: ReturnType<typeof editorialAgentSettings>,
   execute: Execute, launch: CursorLaunch, timeoutMs: number, cwd: string, stdin?: string, record?: RecordAgentCall,
 ) {
+  reserveModelLaunch(role);
   const started = performance.now();
   let result: Awaited<ReturnType<Execute>> | undefined;
   let codex: ReturnType<typeof codexResult> | undefined;
@@ -411,6 +413,7 @@ ${revision ? "Use revision.md as the revision assignment. Treat the prior draft 
     fs.writeFileSync(file + ".json", JSON.stringify(draftMetadata, null, 2) + "\n", { flag: "wx" });
     return checked;
   } catch (error) {
+    if (error instanceof LaunchBudgetExceeded) return { status: "failed", reason: error.message };
     if (error instanceof AgentTimeoutError) return { status: "failed", reason: `${writer} CLI timed out.` };
     if (error instanceof SyntaxError || error instanceof z.ZodError) {
       return { status: "failed", reason: "Malformed writer output or missing Markdown." };

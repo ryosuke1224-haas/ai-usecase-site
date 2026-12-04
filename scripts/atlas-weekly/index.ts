@@ -14,6 +14,8 @@ import { knownQueueKeys, rememberRun, supabaseQueue } from "./remote";
 import { resolveWeeklyRun } from "./resolve-run";
 import type { SourceRecord } from "./types";
 import { planEditorialTopics, selectWriter } from "./writer";
+import { stagingDatabaseTarget, weeklyRunOptions } from "./run-options";
+import { launchBudget, modelLaunchBudget } from "./launch-budget";
 
 const products = [
   ...LAUNCH_PRODUCTS.map((item) => ({ slug: item.slug, name: item.name })),
@@ -35,14 +37,19 @@ async function research(now: Date): Promise<{ records: SourceRecord[]; errors: s
 }
 
 async function main() {
-  const dryRun = process.argv.includes("--dry-run");
-  const rerun = process.argv.includes("--rerun");
-  const editionIndex = process.argv.indexOf("--edition");
-  const edition = editionIndex === -1 ? undefined : process.argv[editionIndex + 1] ?? "";
-  if (!dryRun) loadAtlasLocalEnv();
+  const options = weeklyRunOptions(process.argv.slice(2));
+  const { dryRun, staging, rerun, edition, maxCandidates, maxModelLaunches } = options;
+  const checkout = process.cwd();
+  const target = staging || options.checkStaging ? stagingDatabaseTarget(checkout) : undefined;
+  if (options.checkStaging) {
+    console.log(`Staging configuration matches the pinned target ${target?.url}. No database request was made.`);
+    return;
+  }
+  if (!dryRun && !staging) loadAtlasLocalEnv();
   const writer = selectWriter();
+  if (staging && writer === "none") throw new Error("Select Codex or Cursor for a staging smoke test.");
   const now = new Date();
-  const root = process.cwd();
+  const root = staging ? path.join(checkout, "test-results", "atlas-weekly-staging") : checkout;
   const resolved = resolveWeeklyRun({ root, now, rerun, dryRun, edition });
   const state = resolved.state;
   if (resolved.reusedCompleted) {
@@ -52,11 +59,16 @@ async function main() {
     console.log("Completed week reused. Pass --rerun to generate a new edition.");
     return;
   }
+  if (maxCandidates !== undefined && state.selected.length > maxCandidates) {
+    throw new Error("The saved edition exceeds the requested candidate cap. Start a fresh edition with --rerun.");
+  }
   if (!state.completed.includes("RESEARCH")) state.errors = [];
   if (resolved.rerun) {
     console.log(`Rerun of ${resolved.baseWeekKey} as ${state.weekKey}`);
   }
   const editionDir = path.join(weeklyDir(root), state.weekKey);
+  const budget = modelLaunchBudget(maxModelLaunches);
+  mkdirSync(editionDir, { recursive: true });
   const recordAgentCall: RecordAgentCall = (call) => {
     mkdirSync(editionDir, { recursive: true });
     appendFileSync(path.join(editionDir, "agent-calls.jsonl"), JSON.stringify({
@@ -67,8 +79,12 @@ async function main() {
     ? null
     : await research(now);
   if (fetched) state.errors = [...state.errors, ...fetched.errors].slice(-20);
-  const known = dryRun ? { urls: [], titles: [] } : await knownQueueKeys();
-  const finished = await runUntilSettled(state, {
+  const known = dryRun ? { urls: [], titles: [] } : await knownQueueKeys(target);
+  const finished = await launchBudget.run({
+    budget,
+    onReserve: (role, number, candidateId, purpose) => appendFileSync(path.join(editionDir, "model-launches.jsonl"),
+      JSON.stringify({ runId: state.runId, role, number, candidateId, purpose, at: new Date().toISOString() }) + "\n"),
+  }, () => runUntilSettled(state, {
     root,
     writer,
     now,
@@ -76,20 +92,26 @@ async function main() {
     knownUrls: known.urls,
     knownTitles: known.titles,
     dryRun,
+    maxCandidates,
     fetchSources: async () => fetched?.records ?? state.research,
     planTopics: writer === "none" ? undefined : (pool) => planEditorialTopics(writer, root, pool, undefined, recordAgentCall),
     enrichTopic: writer === "none" ? undefined : (primary) => researchTopic({ primary, writer, cwd: root, record: recordAgentCall }),
     recordAgentCall,
     editorialReview: editorialReviewSettings(),
-    queue: dryRun ? undefined : supabaseQueue() ?? undefined,
-  });
+    queue: dryRun ? undefined : supabaseQueue(target) ?? undefined,
+  }));
   writeWeeklyState(root, finished, dryRun);
-  if (!dryRun) await rememberRun(finished).catch(() => {
+  if (!dryRun) await rememberRun(finished, target).catch(() => {
     finished.errors.push("Run history table is not available yet.");
     writeWeeklyState(root, finished);
+    if (staging) {
+      console.error("Staging run history could not be saved.");
+      process.exitCode = 1;
+    }
   });
   const line = `${finished.weekKey} ${finished.status} ${finished.stage} queued ${finished.counts.queued} rejected ${finished.counts.qaRejected}`;
   console.log(line);
+  console.log(`Model launches: ${budget.used}${maxModelLaunches === undefined ? "" : `/${maxModelLaunches}`}`);
   if (finished.pendingDrafts?.length && finished.status !== "failed") {
     console.log(`Waiting for manual drafts in atlas-memory/weekly/${finished.weekKey}/drafts: ${finished.pendingDrafts.join(", ")}`);
   }

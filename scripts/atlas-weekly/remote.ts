@@ -2,20 +2,28 @@ import { createClient } from "@supabase/supabase-js";
 import type { QueueInsert, QueueWrite, WeeklyState } from "./types";
 import { safeEditorialWorkspace } from "../../src/lib/admin/editorial-workspace";
 import { leaksEditorialCalibration, sensitiveEditorialText } from "./editorial-safety";
+import type { DatabaseTarget } from "./run-options";
 
-function client() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
+function client(target?: DatabaseTarget) {
+  const url = target ? target.url : process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const key = target ? target.key : process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
   if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: target?.staging ? { fetch: (input, init) => {
+      const destination = new URL(input instanceof Request ? input.url : input);
+      if (destination.origin !== url) throw new Error("Staging database request escaped its verified origin.");
+      return fetch(input, { ...init, redirect: "error" });
+    } } : undefined,
+  });
 }
 
 function note(label: string, urls: readonly string[]): string {
   return [`QA ${label}`, ...urls].join("\n");
 }
 
-export function supabaseQueue(): QueueWrite | null {
-  const supabase = client();
+export function supabaseQueue(target?: DatabaseTarget): QueueWrite | null {
+  const supabase = client(target);
   if (!supabase) return null;
   return {
     async insert(item: QueueInsert) {
@@ -78,8 +86,8 @@ export function supabaseQueue(): QueueWrite | null {
   };
 }
 
-export async function rememberRun(state: WeeklyState): Promise<void> {
-  const supabase = client();
+export async function rememberRun(state: WeeklyState, target?: DatabaseTarget): Promise<void> {
+  const supabase = client(target);
   if (!supabase) return;
   const remoteState = { editorialWorkspace: safeEditorialWorkspace(state.editorialWorkspace) };
   const { error } = await supabase.from("atlas_weekly_runs").upsert({
@@ -111,8 +119,8 @@ async function queueKeys(
   }
 }
 
-export async function knownQueueKeys(): Promise<{ urls: string[]; titles: string[] }> {
-  const supabase = client();
+export async function knownQueueKeys(target?: DatabaseTarget): Promise<{ urls: string[]; titles: string[] }> {
+  const supabase = client(target);
   if (!supabase) return { urls: [], titles: [] };
   // Include every status, including REJECTED, in duplicate checks for all editions.
   const [articles, issues, reviews] = await Promise.all([

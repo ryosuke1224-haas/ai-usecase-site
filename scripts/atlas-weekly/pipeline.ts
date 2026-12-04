@@ -2,12 +2,13 @@ import { blueprintCandidates, newsletterDraft, type KnownProduct } from "./draft
 import { fieldNoteSources } from "./editorial-brief";
 import { improveArticle, type editorialReviewSettings } from "./editorial-review";
 import { blogTopicStrength, reviewItems } from "./qa";
-import { editorialPool, selectEdition } from "./research";
+import { editorialPool, selectEdition, sourceSlug } from "./research";
 import { researchPackage, saveResearchPackage } from "./research-package";
 import { writeArticle, type Writer } from "./writer";
 import type { RecordAgentCall } from "./agent-settings";
 import { safeEditorialWorkspace } from "../../src/lib/admin/editorial-workspace";
 import { sensitiveEditorialText } from "./editorial-safety";
+import { remainingModelLaunches, withCandidateBudget, withLaunchPurpose } from "./launch-budget";
 import {
   WEEKLY_STAGES,
   emptyCounts,
@@ -36,6 +37,7 @@ export type WeeklyDeps = {
   enrichTopic?: (primary: SourceRecord) => Promise<ResearchReport>;
   editorialReview?: ReturnType<typeof editorialReviewSettings>;
   recordAgentCall?: RecordAgentCall;
+  maxCandidates?: number;
   queue?: QueueWrite;
   dryRun?: boolean;
 };
@@ -157,9 +159,10 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
     }
     if (stage === "SELECT") {
       const notes = fieldNoteSources(deps.root, now.toISOString(), deps.dryRun);
-      const selected = deps.planTopics
+      const candidates = deps.planTopics
         ? await deps.planTopics(editorialPool(active.research, notes, deps.knownUrls, now.toISOString()))
         : [...selectEdition(active.research, active.weekKey, deps.knownUrls, now.toISOString()), ...notes.slice(0, 2)];
+      const selected = candidates.slice(0, deps.maxCandidates ?? candidates.length);
       const research = [...new Map([...active.research, ...selected].map((item) => [item.canonicalUrl, item])).values()];
       return finishStage(active, stage, now, {
         selected,
@@ -170,10 +173,16 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
     if (stage === "RESEARCH_PACKAGE" || stage === "BLOG_DRAFT") {
       const reports = { ...active.researchReports };
       let selected = active.selected;
-      if (stage === "RESEARCH_PACKAGE" && deps.enrichTopic) {
+      const enrichTopic = deps.enrichTopic;
+      if (stage === "RESEARCH_PACKAGE" && enrichTopic) {
         selected = [];
         for (const primary of active.selected) {
-          const report = reports[primary.canonicalUrl] ?? await deps.enrichTopic(primary);
+          const withinShare = <T>(run: () => T) => withCandidateBudget(
+            sourceSlug(active.weekKey, primary.canonicalUrl), active.selected.length, run);
+          const report = reports[primary.canonicalUrl] ?? await withinShare(() =>
+            remainingModelLaunches() >= 3
+              ? withLaunchPurpose("initial topic research", () => enrichTopic(primary))
+              : { sources: [], queries: [], limitations: ["Candidate budget cannot cover research, drafting, and independent review."] });
           reports[primary.canonicalUrl] = report;
           const alternative = primary.editorialPlan?.alternativeAngle;
           if (!primary.internal && !primary.evergreen && !report.sources.length && alternative && primary.editorialPlan &&
@@ -181,7 +190,15 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
             const candidate = { ...primary, editorialPlan: { ...primary.editorialPlan,
               question: alternative, thesis: alternative, readerValue: alternative,
               queries: [`"${primary.title}" official documentation`, alternative].map((query) => query.slice(0, 220)) } };
-            const recovery = await deps.enrichTopic(candidate);
+            const recovery = await withinShare(() => remainingModelLaunches() >= 3
+              ? withLaunchPurpose("alternative angle research", () => enrichTopic(candidate))
+              : undefined);
+            if (!recovery) {
+              reports[primary.canonicalUrl] = { ...report, limitations: [...report.limitations,
+                "Alternative-angle research deferred to preserve a draft and review pair."] };
+              selected.push(primary);
+              continue;
+            }
             reports[primary.canonicalUrl] = { ...recovery, queries: [...new Set([...report.queries, ...recovery.queries])],
               limitations: [...report.limitations, "Tried the alternative editorial angle with a new public search.", ...recovery.limitations] };
             selected.push(recovery.sources.length ? candidate : primary);
@@ -222,15 +239,16 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
           });
           continue;
         }
-        if (deps.editorialReview && deps.writer && deps.writer !== "none") {
-          const result = await improveArticle({
-            ...inputs[index], writer: deps.writer, settings: deps.editorialReview, write, record: deps.recordAgentCall,
+        const { writer, editorialReview: settings } = deps;
+        if (settings && writer && writer !== "none") {
+          const result = await withCandidateBudget(candidate.id, packages.length, () => improveArticle({
+            ...inputs[index], writer, settings, write, record: deps.recordAgentCall,
             verify: (draft, sources) => reviewItems({
               now, sources: [...active.research, ...sources], blogs: [draft], newsletter: null,
               blueprints: [], knownUrls: deps.knownUrls, knownTitles: deps.knownTitles,
               knownSlugs: deps.products.map((product) => product.slug),
             })[0].reasons,
-          });
+          }));
           reports[candidate.primaryUrl] = result.report;
           if (!inputs[index].primary.internal) workspace.push(result.workspace);
           editorialRuns[candidate.id] = { accepted: Boolean(result.draft), score: result.score, quality: result.quality, ...result.calls };
@@ -238,7 +256,8 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
           else writerRejections.push({ kind: "blog", slug: candidate.id, pass: false, reasons: [result.reason] });
           continue;
         }
-        const outcome = await write({ writer: deps.writer ?? "none", candidate, record: deps.recordAgentCall });
+        const outcome = await withCandidateBudget(candidate.id, packages.length,
+          () => write({ writer: writer ?? "none", candidate, record: deps.recordAgentCall }));
         if (outcome.status === "failed") return fail(active, now, `${candidate.id}: ${outcome.reason}`);
         if (outcome.status === "pending") pendingDrafts.push(candidate.id);
         if (outcome.status === "draft") blogs.push(outcome.draft);

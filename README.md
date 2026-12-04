@@ -101,7 +101,42 @@ AI-generated workflow blueprints can contain incorrect API scopes, outdated tool
 
 ## Atlas Weekly writer
 
-On Windows, open the Desktop launcher `Run Atlas Weekly.bat` for a normal weekly run. It changes to the isolated writer checkout and prompts for Codex, Cursor, or no external writer, followed by Normal weekly, Explicit rerun, or Back. It checks PATH for the selected CLI before starting. Normal weekly reuses an already completed edition, and Explicit rerun passes `--rerun` to request a new edition. Back returns to writer selection. The choices apply only to that launcher execution. After the Weekly command returns, the launcher opens the admin project page and pauses so you can read the result.
+On Windows, `Run Atlas Weekly.bat` delegates to [the repository launcher](scripts/atlas-weekly/run-weekly.bat). Choose Normal weekly run, Explicit rerun, Dry run, Staging smoke test, Open Admin Dashboard, or Exit. For a run, the next menu selects the writer and checks its executable. Normal mode reuses a completed edition, and explicit rerun requests a new one. Dry run creates a separate local edition without Supabase reads or writes. Its menu choice and staging smoke both cap the run at two candidates and ten model launches by default. The Admin Dashboard opens only when selected.
+
+A launch slot is reserved before each child CLI attempt, including spawn failures, timeouts, and retries initiated by the workflow. Search, planning, writing, review, and revisions share the same cap. The edition's `model-launches.jsonl` records reservations. The CLI's internal tool continuations and service requests are not separate child launches. Use `--max-candidates` and `--max-model-launches` to set process limits. Staging can lower its limits.
+
+Bounded runs reserve one slot for planning and give the selected topics equal shares of the remaining slots. A ten-slot run with two topics gives each topic four slots. Before starting research or evidence recovery, reserve enough capacity for the next draft and independent review. Stop revising when the same deterministic failure repeats or the remaining budget cannot cover both calls. An unused slot is preferable to leaving another topic without a first draft.
+
+### Isolated staging setup
+
+1. In the Supabase dashboard, verify that the separate Free project is named `atlas-staging` and record its project ref. Set `ATLAS_STAGING_PROJECT_REF` in the session or user environment that starts the runner. Keep it independent of the credential file.
+2. Create the ignored `.env.atlas-staging.local` at the repository root. Set `ATLAS_STAGING_SUPABASE_URL=https://<verified-ref>.supabase.co` and `ATLAS_STAGING_SERVICE_ROLE_KEY` to that project's secret or service-role key. Supply only staging credentials. An opaque Supabase secret cannot be tied to its project offline, so obtain it from the verified project's dashboard. The preflight rejects the known production host, a URL that differs from the pinned ref, and legacy service-role JWTs for a different project.
+3. Run the config-only preflight. It checks the target without making a database request.
+
+   ```powershell
+   npm.cmd run atlas:weekly -- --check-staging
+   ```
+
+Once the owner authorizes staging access and writes, use a Supabase CLI v3 session with access to staging. Run `supabase --version` first. Keep the project ref explicit in each migration command. Inspect the migration list and dry-run output for the correct target before applying. The migration commands deliberately stop if the local configuration fails verification.
+
+```powershell
+npm.cmd run atlas:weekly -- --check-staging
+if ($LASTEXITCODE -ne 0) { throw "Staging preflight failed" }
+supabase migration list "--remote=$env:ATLAS_STAGING_PROJECT_REF"
+supabase db push "--remote=$env:ATLAS_STAGING_PROJECT_REF" --dry-run
+# After verifying the printed target and receiving write authorization:
+supabase db push "--remote=$env:ATLAS_STAGING_PROJECT_REF"
+supabase migration list "--remote=$env:ATLAS_STAGING_PROJECT_REF"
+```
+
+For Admin validation, run the app in a separate staging-only checkout or terminal using the verified staging URL as `NEXT_PUBLIC_SUPABASE_URL`, its publishable and service-role keys, and a staging `ATLAS_ADMIN_EMAILS` allowlist. Use synthetic records to check the queue, workspace, access controls, and separate publish confirmation. Once a live staging smoke is authorized, choose it in the launcher or run:
+
+```powershell
+$env:ATLAS_WRITER = "codex"
+npm.cmd run atlas:weekly -- --staging-smoke --allow-staging-writes
+```
+
+Staging smoke uses staging-only queue and history adapters and saves local artifacts under `test-results/atlas-weekly-staging/`. The normal runner credentials and local edition history are separate.
 
 Run these from the isolated clone in PowerShell. Dry runs use a separate edition key ending in `-dry` (or `-dry-rN` for a rerun). They fetch public research feeds and use local state and QA without contacting Supabase, including for run history. The Cursor and Codex commands each start a fresh dry-run edition.
 

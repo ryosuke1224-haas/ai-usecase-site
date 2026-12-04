@@ -3,6 +3,7 @@ import { sensitiveEditorialText } from "./editorial-safety";
 import { canonicalUrl } from "./research";
 import { discoverSources, type Writer } from "./writer";
 import type { RecordAgentCall } from "./agent-settings";
+import { LaunchBudgetExceeded } from "./launch-budget";
 import type { ResearchReport, SourceRecord } from "./types";
 
 const commentary = new Set(["TechCrunch", "The Verge", "Ars Technica"]);
@@ -27,7 +28,7 @@ function readableText(html: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-async function readPage(url: URL, publisher: string, fetchPage: typeof fetch): Promise<{ html: string; url: URL }> {
+async function readPage(url: URL, publisher: string, fetchPage: typeof fetch): Promise<{ content: string; url: URL; markdown: boolean }> {
   const signal = AbortSignal.timeout(8000);
   let response = await fetchPage(url.toString(), { redirect: "manual", credentials: "omit", signal });
   for (let redirects = 0; response.status >= 300 && response.status < 400; redirects++) {
@@ -39,7 +40,10 @@ async function readPage(url: URL, publisher: string, fetchPage: typeof fetch): P
     url = next;
     response = await fetchPage(url.toString(), { redirect: "manual", credentials: "omit", signal });
   }
-  if (!response.ok || !response.body || !/^(?:text\/(?:html|plain)|application\/xhtml\+xml)\b/i.test(response.headers.get("content-type") ?? "")) {
+  const mediaType = response.headers.get("content-type") ?? "";
+  const markdown = url.hostname === "aistudio.google.com" && url.pathname.startsWith("/docs/") &&
+    /^text\/markdown\b/i.test(mediaType);
+  if (!response.ok || !response.body || (!markdown && !/^(?:text\/(?:html|plain)|application\/xhtml\+xml)\b/i.test(mediaType))) {
     await response.body?.cancel();
     throw new Error(!response.ok ? `HTTP ${response.status}` : "Unsupported or empty page content");
   }
@@ -50,11 +54,11 @@ async function readPage(url: URL, publisher: string, fetchPage: typeof fetch): P
   try {
     while (bytes < 800_000) {
       const result = await reader.read();
-      if (result.done) return { html: text + decoder.decode(), url };
+      if (result.done) return { content: text + decoder.decode(), url, markdown };
       bytes += result.value.byteLength;
       text += decoder.decode(result.value.subarray(0, Math.max(0, 800_000 - bytes + result.value.byteLength)), { stream: true });
     }
-    return { html: text, url };
+    return { content: text, url, markdown };
   } finally {
     await reader.cancel();
   }
@@ -88,8 +92,8 @@ Allowed result hosts: ${[...sources.keys()].join(", ")}, and aistudio.google.com
 Return only a JSON array of { "url": "...", "excerpt": "verbatim passage, 60 to 650 characters", "relevance": "how this passage helps answer the question" }.
 Provide one passage per page. Return [] if no relevant page was read.
 Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
-  } catch {
-    report.limitations.push("Live search was unavailable or did not return a usable response.");
+  } catch (error) {
+    report.limitations.push(error instanceof LaunchBudgetExceeded ? error.message : "Live search was unavailable or did not return a usable response.");
     return report;
   }
 
@@ -120,11 +124,14 @@ Editorial assignment: ${JSON.stringify(plan)}`, writer, input.record);
     const finalUrl = canonicalUrl(page.url.toString());
     if (!finalUrl || seen.has(finalUrl)) { failure("duplicate final page"); continue; }
     const excerpt = readableText(hit.excerpt);
-    if (excerpt.length < 60 || !readableText(page.html).includes(excerpt)) {
+    if (excerpt.length < 60 || !readableText(page.content).includes(excerpt)) {
       failure("verbatim passage did not match fetched page");
       continue;
     }
-    const title = readableText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page.html)?.[1] ?? "").slice(0, 180);
+    const heading = page.markdown
+      ? /^# ([^\r\n]+)$/m.exec(page.content)?.[1]
+      : /<title[^>]*>([\s\S]*?)<\/title>/i.exec(page.content)?.[1];
+    const title = readableText(heading ?? "").slice(0, 180);
     if (!title || !hit.relevance || sensitiveEditorialText([title, excerpt, hit.relevance].join("\n"))) {
       failure("missing title or relevance, or privacy check failed");
       continue;

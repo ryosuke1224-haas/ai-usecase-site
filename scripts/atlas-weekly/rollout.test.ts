@@ -58,7 +58,8 @@ test("Gemini offline verification follows only approved same-publisher documenta
     seen.push(url);
     if (url === legacy) return new Response(null, { status: 301, headers: { location: official } });
     if (url.endsWith("/blocked")) return new Response(null, { status: 302, headers: { location: "https://outside.test/private" } });
-    return new Response(`<title>Documentation</title><p>${url === official ? excerpt : "Different text."}</p>`, {
+    if (url === official) return new Response(`# Documentation\n\n${excerpt}`, { headers: { "Content-Type": "text/markdown" } });
+    return new Response("<title>Documentation</title><p>Different text.</p>", {
       headers: { "Content-Type": "text/html" },
     });
   } });
