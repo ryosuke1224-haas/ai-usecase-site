@@ -27,8 +27,12 @@ function assignments(mode: string, args: string[], sourceLocale: "ja" | "en"): A
     const draft = markdownStartingDraft(readEditorialInput(args[0]));
     return [{ topic: draft.title, drafts: { [sourceLocale]: draft } }];
   }
-  if (mode === "collection" && args.length === 0) {
-    return ["api", "delegation", "workspace", "custom-apps"].map((key) => {
+  if (mode === "collection") {
+    const keys = ["api", "delegation", "workspace", "custom-apps"];
+    if (args.some((key) => !keys.includes(key)) || new Set(args).size !== args.length) {
+      throw new Error("Select distinct collection keys: api, delegation, workspace, custom-apps.");
+    }
+    return (args.length ? args : keys).map((key) => {
       const dir = path.join("atlas-memory", "editorial-collection", key);
       const read = (locale: "ja" | "en") => markdownStartingDraft(readEditorialInput(path.join(dir, locale + ".md")));
       const en = read("en");
