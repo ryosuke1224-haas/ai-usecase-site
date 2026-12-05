@@ -97,15 +97,23 @@ test("safe blocked drafts retain editorial details in read-only workspace and pr
   const visible = { slug: "databricks-fixture", title: "Reusable metrics", draft: "A safe draft for editors.",
     status: "NEEDS_CHANGES", score: 81, feedback: ["The workflow is clear."], qa: ["Material evidence missing."],
     research: ["Page fetch timed out."], revisions: ["Narrow the product claim."],
+    findings: [
+      { severity: "RECOMMENDED", kind: "technical", action: "Show a sample configuration if it helps." },
+      { severity: "EDITORIAL", kind: "structure", action: "Lead with what the reader can accomplish." },
+    ],
     opportunity: { problem: "A recurring check", idea: "A reusable worksheet" } };
   const cases = [visible, { ...visible, slug: "private", draft: "Open C:\\Users\\Example\\private.txt." },
-    { ...visible, slug: "private-feedback", feedback: ["See reference-guidance.md"] }];
+    { ...visible, slug: "private-feedback", feedback: ["See reference-guidance.md"] },
+    { ...visible, slug: "private-finding", findings: [{ severity: "EDITORIAL", kind: "writing",
+      action: "See reference-guidance.md" }] }];
   assert.deepEqual(safeEditorialWorkspace(cases), [visible]);
   const html = renderToStaticMarkup(createElement(EditorialWorkspace, { items: safeEditorialWorkspace(cases) }));
   assert.match(html, /A safe draft for editors\./);
   assert.match(html, /NEEDS_CHANGES.*81\/100/);
   assert.match(html, /Narrow the product claim/);
   assert.match(html, /A reusable worksheet/);
+  assert.match(html, /RECOMMENDED.*Show a sample configuration/);
+  assert.match(html, /EDITORIAL.*Lead with what the reader can accomplish/);
   assert.doesNotMatch(html, /<form|<button|private\.txt/);
   assert.deepEqual(queuePlan({ ...createRun(now, "local"), editorialWorkspace: safeEditorialWorkspace(cases) }, true), []);
   assert.deepEqual(publishDecision({ status: visible.status, confirmed: true, pendingRevision: false, publishedAt: null, now }),

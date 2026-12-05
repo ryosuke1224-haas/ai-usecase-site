@@ -107,7 +107,7 @@ async function main() {
           verify: (draft, sources) => reviewItems({
             now, sources: [primary, ...sources], blogs: [draft], newsletter: null, blueprints: [],
             knownUrls: known.urls, knownTitles: known.titles, knownSlugs: products.map(({ slug }) => slug),
-          })[0].reasons,
+          })[0],
         });
         if (result.draft) {
           sibling ??= result.draft;

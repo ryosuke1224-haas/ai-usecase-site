@@ -172,16 +172,17 @@ test("a long source citation URL alone does not count as paraphrasing", () => {
   }
 });
 
-test("overlapping prose still counts as paraphrasing even with a citation URL", () => {
+test("reordered terminology is not copying and a citation cannot excuse a copied passage", () => {
   const prose = "With enterprise governance in Bedrock, customers can centralize monitoring and configure permissions before automated deployments.";
-  assert.equal(paraphrasesSource(`## 仕事で使う\n${prose}\n${citationSource.canonicalUrl}`, citationSource), true);
+  assert.equal(paraphrasesSource(`## 仕事で使う\n${prose}\n${citationSource.canonicalUrl}`, citationSource), false);
+  assert.equal(paraphrasesSource(`## 仕事で使う\n${citationSource.summary}\n${citationSource.canonicalUrl}`, citationSource), true);
 });
 
 test("markdown link targets are ignored but link labels and surrounding prose count", () => {
   const destination = `${citationSource.canonicalUrl}(archive)`;
   assert.equal(paraphrasesSource(`[出典](${destination} "Enterprise governance")`, citationSource), false);
   assert.equal(paraphrasesSource(`[出典](</reference/${citationSource.canonicalUrl.split("/").at(-1)}>)`, citationSource), false);
-  assert.equal(paraphrasesSource("[Bedrock enterprise governance](/reference) lets customers configure permissions.", citationSource), true);
+  assert.equal(paraphrasesSource("[Customers can configure permissions](/reference) for automated deployments and centralize operational monitoring.", citationSource), true);
   assert.equal(paraphrasesSource(`[${citationSource.summary}](${destination})`, citationSource), true);
 });
 

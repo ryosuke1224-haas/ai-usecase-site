@@ -60,7 +60,7 @@ test("independent reviews can trigger verified research and revision without rev
         status: 0, stderr: "", stdout: JSON.stringify({
           status: "draft", title: "A practical comparison", summary: "An example with a clear choice.",
           practicalTakeaway: "Compare which option needs ongoing maintenance.", sourceUrls: [cited],
-          markdown: `Version ${writes} adds context. [Evidence](${cited})`,
+          markdown: `Version ${writes} adds context. Both alternatives have the same maintenance cost. [Evidence](${cited})`,
         }),
       }) });
     },
@@ -71,7 +71,10 @@ test("independent reviews can trigger verified research and revision without rev
       return {
         criteria: scores(reviews === 1 ? 14 : 19), readerGains: "A concrete choice about maintenance.",
         strengths: ["The article frames the maintenance decision."], calculations: [],
-        issues: reviews === 1 ? [{ kind: "research", action: "Compare the maintenance costs between the alternatives." }] : [],
+        issues: reviews === 1 ? [{ severity: "CRITICAL", kind: "research",
+          passage: "Both alternatives have the same maintenance cost.",
+          reason: "The cited excerpt does not establish the asserted cost equivalence.",
+          action: "Compare the maintenance costs between the alternatives." }] : [],
         queries: reviews === 1 ? ["documented maintenance example"] : [], rejectTopic: null, reframe: null,
       };
     },
@@ -116,7 +119,7 @@ test("a stalled review keeps the best verified version out of the final drafts d
       criteria: { ...scores(0), depth: { ...scores(0).depth, points: 9 } },
       readerGains: ["A first pass at the decision.", "The example names the costs to compare."],
       strengths: ["The opening comparison gives the reader a choice."], calculations: [],
-      issues: [{ kind: "writing", action: "Explain the consequences of the alternatives." }], queries: [], rejectTopic: null, reframe: null,
+      issues: [{ severity: "EDITORIAL", kind: "writing", action: "Explain the consequences of the alternatives." }], queries: [], rejectTopic: null, reframe: null,
     }),
   });
   assert.equal(result.draft, undefined);
@@ -185,6 +188,40 @@ test("a draft that fails deterministic QA never reaches the independent reviewer
   assert.match(result.reason, /deterministic QA/);
 });
 
+test("equivalent Japanese and English conditions receive the same severity treatment", async (t) => {
+  for (const [locale, passage] of [
+    ["ja", "接続済みのツールを利用できる場合は、承認された記録を読み込む例を考えます。"],
+    ["en", "If the connected tool is accessible, consider a workflow that reads approved records."],
+  ] as const) {
+    for (const critical of [false, true]) {
+      const claim = critical
+        ? locale === "ja" ? "この製品は権限がなくても記録を読み取れます。" : "This product can read records without access permissions."
+        : passage;
+      const finding = critical
+        ? { severity: "CRITICAL", kind: "technical", passage: claim, reason: "The evidence does not establish access without permission.",
+          action: "Remove the assertion that access permissions can be bypassed." }
+        : { severity: "RECOMMENDED", kind: "technical", action: "Optionally explain how operators can check access before use." };
+      const result = await improveArticle({
+        ...fixture(t), locale, settings: { target: 95, rounds: 1 }, verify: () => [],
+        write: (options) => writeArticle({ ...options, lookup: () => "codex.exe", execute: async () => ({
+          status: 0, stderr: "", stdout: JSON.stringify({
+            status: "draft", title: "接続済みの記録 / Connected records", summary: "A reporting example with access conditions.",
+            practicalTakeaway: "Check the access needed by the reporting workflow.", sourceUrls: [supplement],
+            markdown: `${claim} [Evidence](${supplement})`,
+          }),
+        }) }),
+        review: async () => ({
+          criteria: scores(19), readerGains: "The example explains access conditions for reporting.",
+          strengths: ["The article illustrates the flow of records."], issues: [finding], calculations: [],
+          queries: [], rejectTopic: null, reframe: null,
+        }),
+      });
+      assert.equal(result.workspace.status, critical ? "RESEARCH_BLOCKED" : "READY_FOR_REVIEW");
+      assert.deepEqual(result.workspace.findings, [finding]);
+    }
+  }
+});
+
 test("a failed worked calculation blocks a high score and routes its actual result to the writer", async (t) => {
   let version = 0;
   const passage = (total: number) => `The 60 and 40 synthetic records sum to ${total}.`;
@@ -220,7 +257,7 @@ test("a failed worked calculation blocks a high score and routes its actual resu
   assert.equal(history.rounds[1].calculations[0].pass, true);
 });
 
-test("a fundamentally misdirected draft must be reframed even if its score meets the threshold", async (t) => {
+test("a reframe can revise a draft below the review threshold", async (t) => {
   const thesis = "Give teams a reusable maintenance workflow for checking inherited automations.";
   let writes = 0;
   let reviews = 0;
@@ -244,7 +281,8 @@ test("a fundamentally misdirected draft must be reframed even if its score meets
     review: async (_writer, _cwd, prompt) => {
       assert.doesNotMatch(prompt, /"points":|"score":/);
       return {
-        criteria: scores(++reviews === 1 ? 19 : 18), readerGains: "The evidence helps teams understand maintenance.",
+        criteria: ++reviews === 1 ? { ...scores(0), depth: { points: 9, explanation: "The incumbent framing needs more depth." } } : scores(18),
+        readerGains: "The evidence helps teams understand maintenance.",
         strengths: ["The source explains a recurring maintenance challenge."], issues: [], calculations: [],
         reframe: reviews === 1 ? {
           thesis, reason: "The setting is useful only as part of a recurring maintenance workflow.",
@@ -257,7 +295,7 @@ test("a fundamentally misdirected draft must be reframed even if its score meets
   assert.ok(result.draft?.body.includes(thesis));
   assert.deepEqual(result.calls, { writer: 2, reviewer: 2, additionalResearch: 0 });
   const history = JSON.parse(fs.readFileSync(path.join(result.historyDir, "history.json"), "utf8"));
-  assert.equal(history.rounds[0].score, 99);
+  assert.equal(history.rounds[0].score, 79);
   assert.equal(history.bestRound, 2);
   assert.equal(history.bestScore, 98);
 });

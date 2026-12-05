@@ -8,6 +8,8 @@ import {
   type SourceRole,
 } from "./research-depth";
 import type { BlogDraft, SourceRecord, WeeklyCategory } from "./types";
+import type { SourceMatch } from "./editorial-findings";
+import { sourceSimilarity } from "./source-similarity";
 
 export const SOURCE_GROUPS = ["labs", "enterprise", "us-tech", "developer", "official"] as const;
 export type SourceGroup = (typeof SOURCE_GROUPS)[number];
@@ -498,24 +500,15 @@ export function titleRepeatsSource(title: string, sourceTitle: string): boolean 
   return shared / sourceTokens.length >= 0.6;
 }
 
-export function paraphrasesSource(body: string, source: Pick<SourceRecord, "title" | "summary">, includeLead = false): boolean {
+export function paraphrasesSource(body: string, source: Pick<SourceRecord, "title" | "summary"> & Partial<Pick<SourceRecord, "canonicalUrl">>,
+  includeLead = false, onMatch?: (match: SourceMatch) => void): boolean {
   // Compare analysis sections only; the lead may name the source title as a fact.
   const idx = includeLead ? -1 : body.search(/##\s*仕事で/);
-  const analysis = (idx >= 0 ? body.slice(idx) : body)
-    // Keep link labels in the prose, then remove any bare or autolinked URLs.
-    .replace(/\[([^\]\n]*)\]\((?:<[^<>\n]*>|(?:[^\s()]|\([^\s()]*\))*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)/g, "$1")
-    .replace(/https?:\/\/[^\s<>`"\[\]、。！？「」]+/gi, " ");
-  const summary = cleanText(source.summary);
-  if (summary.length >= 40 && analysis.includes(summary.slice(0, 80))) return true;
-  // Repeated product names and identifiers count once toward overlap.
-  const distinctive = [...new Set(`${source.title} ${summary}`
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((token) => token.length > 5))];
-  if (distinctive.length < 4) return false;
-  const bodyTokens = new Set(analysis.toLowerCase().split(/[^a-z0-9]+/));
-  const shared = distinctive.filter((token) => bodyTokens.has(token)).length;
-  return shared / distinctive.length >= 0.45;
+  const match = sourceSimilarity(idx >= 0 ? body.slice(idx) : body, {
+    canonicalUrl: source.canonicalUrl ?? source.title, summary: source.summary,
+  });
+  if (match) onMatch?.(match);
+  return Boolean(match);
 }
 
 export function hasMetaEditorialLanguage(body: string): boolean {
@@ -609,10 +602,11 @@ export function editorialFailures(
   blog: Pick<BlogDraft, "title" | "body" | "sourceUrls">,
   source: SourceRecord,
   research: readonly SourceRecord[] = [],
+  onMatch?: (match: SourceMatch) => void,
 ): string[] {
   const reasons: string[] = [];
   if (titleRepeatsSource(blog.title, source.title)) reasons.push("translated source title");
-  if (paraphrasesSource(blog.body, source)) reasons.push("source paraphrase");
+  if (paraphrasesSource(blog.body, source, false, onMatch)) reasons.push("source paraphrase");
   // Substantive short articles may pass; reject only empty shells.
   if (!blog.body.includes("Atlasの見方") || blog.body.trim().length < 280) reasons.push("missing editorial thesis");
   if (!/仕事|営業|サポート|担当|管理|経理|顧客|手順/.test(blog.body)) reasons.push("missing work relevance");

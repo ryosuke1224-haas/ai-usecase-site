@@ -105,6 +105,7 @@ export type QaDecision = {
   slug: string;
   pass: boolean;
   reasons: string[];
+  findings?: import("./editorial-findings").EditorialFinding[];
 };
 
 export type WeeklyCounts = {

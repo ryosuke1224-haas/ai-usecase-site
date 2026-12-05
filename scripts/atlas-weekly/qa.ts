@@ -1,4 +1,6 @@
-import { editorialFailures, hasFabricatedFirstPerson, hasMetaEditorialLanguage, paraphrasesSource, titleRepeatsSource } from "./editorial";
+import { editorialFailures, hasFabricatedFirstPerson, hasMetaEditorialLanguage, titleRepeatsSource } from "./editorial";
+import type { EditorialFinding, SourceMatch } from "./editorial-findings";
+import { sourceSimilarity } from "./source-similarity";
 import { isAuthoritativePublisher, quantitativeClaims, supportingSourcesRelevant } from "./research-depth";
 import { quantitativeFailures } from "./quantitative-validation";
 import { tipByUrl } from "./tips";
@@ -118,8 +120,10 @@ function hasNewsAttribution(body: string, source: SourceRecord): boolean {
   });
 }
 
-function typedEditorialFailures(blog: BlogDraft, source: SourceRecord, research: readonly SourceRecord[]): string[] {
-  const text = [blog.title, blog.summary, blog.body, blog.editorialTakeaway ?? ""].join("\n");
+function typedEditorialFailures(blog: BlogDraft, source: SourceRecord, research: readonly SourceRecord[],
+  onMatch: (match: SourceMatch) => void): string[] {
+  const fields = [blog.title, blog.summary, blog.body, blog.editorialTakeaway ?? ""];
+  const text = fields.join("\n");
   const support = source.internal ? [] : source.editorialPlan
     ? research.filter((item) => item.supplementFor === source.canonicalUrl)
     : supportingSourcesRelevant(source, research);
@@ -135,8 +139,13 @@ function typedEditorialFailures(blog: BlogDraft, source: SourceRecord, research:
   if ((!source.internal && !citedRequiredEvidence) || blog.sourceUrls.some((url) => !allowed.has(url) || url.startsWith("atlas-note:"))
       || links.some((url) => !blog.sourceUrls.includes(url))
       || (!source.internal && blog.sourceUrls.some((url) => !links.includes(url)))) reasons.push("unverified citation");
-  if ([...(source.assignment ? [] : [source]), ...support.filter((item) => blog.sourceUrls.includes(item.canonicalUrl))]
-    .some((item) => paraphrasesSource(blog.body, item, true))) reasons.push("source paraphrase");
+  const matches = [...(source.assignment ? [] : [source]), ...support].flatMap((item) => {
+    const match = fields.map((field) => sourceSimilarity(field, item))
+      .reduce<SourceMatch | undefined>((best, current) => current && (!best || current.value > best.value) ? current : best, undefined);
+    return match ? [match] : [];
+  });
+  matches.forEach(onMatch);
+  if (matches.length) reasons.push("source paraphrase");
   if (!source.assignment && titleRepeatsSource(blog.title, source.title)) reasons.push("translated source title");
   if (hasFabricatedFirstPerson(text)) reasons.push("fabricated personal experience");
   if (hasMetaEditorialLanguage(text)) reasons.push("meta editorial language");
@@ -202,11 +211,16 @@ export function reviewItems(input: {
     const seen = seenByLocale[blog.locale ?? "ja"];
     const publishers = publishersByLocale[blog.locale ?? "ja"];
     const source = byUrl.get(blog.canonicalUrl);
+    const findings: EditorialFinding[] = [];
+    const onMatch = (match: SourceMatch) => findings.push({
+      severity: "CRITICAL", kind: "source-copying", passage: match.passage, reason: match.reason,
+      action: "Replace the copied passage with original analysis and keep the factual attribution.", match,
+    });
     const reasons = [
       ...storyProblems(source, input.now, seen),
       ...(source ? (blog.editorialType
-        ? typedEditorialFailures(blog, source, input.sources)
-        : editorialFailures(blog, source, input.sources)) : []),
+        ? typedEditorialFailures(blog, source, input.sources, onMatch)
+        : editorialFailures(blog, source, input.sources, onMatch)) : []),
     ];
     if (source && !source.internal && !source.editorialPlan && publishers.has(source.publisher.trim().toLowerCase())) reasons.push("publisher concentration");
     const citedEvidence = [
@@ -231,7 +245,7 @@ export function reviewItems(input: {
       seen.add(source.canonicalUrl);
       publishers.add(source.publisher.trim().toLowerCase());
     }
-    decisions.push({ kind: "blog", slug: blog.slug, pass, reasons });
+    decisions.push({ kind: "blog", slug: blog.slug, pass, reasons, ...(findings.length ? { findings } : {}) });
   }
 
   rejectWeakerDuplicateTopics(input.blogs, byUrl, decisions);

@@ -16,6 +16,8 @@ Give readers access to the depth they need. Advanced tutorials and implementatio
 
 Help readers understand what AI developments mean for them and what opportunities, capabilities, or decisions those developments create. Use news as a starting point for investigation. Let the strongest finding determine the subject of the article. A major enterprise AI partnership, for example, could prompt an investigation into whether smaller businesses can access similar capabilities, what they cost, and how they could put them to work.
 
+Open with the broader possibility or change in work, then develop it through a concrete business example that shows how readers could act. Give a detailed procedure lead billing when carrying it out is itself the reader's main goal.
+
 Go beyond attaching generic business advice to an announcement. Familiar observations about measuring ROI, checking AI outputs, starting small, or keeping people in the loop earn their place when backed by specific, non-obvious insights, evidence, methods, examples, or practical guidance.
 
 Leave readers with something substantive. That could be a capability they did not know existed, a technique they can adopt, a clearer view of costs or trade-offs, a business opportunity, a solution to a workplace problem, or a new way to approach an important decision. An article can be actionable by changing how someone thinks or decides. Use a tutorial or suggest next steps when the topic calls for them.

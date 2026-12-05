@@ -257,7 +257,7 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
                 now, sources: [...active.research, ...sources], blogs: [draft], newsletter: null,
                 blueprints: [], knownUrls: deps.knownUrls, knownTitles: deps.knownTitles,
                 knownSlugs: deps.products.map((product) => product.slug),
-              })[0].reasons,
+              })[0],
             }));
             reports[candidate.primaryUrl] = result.report;
             if (!inputs[index].primary.internal) workspace.push(result.workspace);
@@ -323,9 +323,11 @@ export async function advance(state: WeeklyState, deps: WeeklyDeps): Promise<Wee
       const passingUrls = new Set(passingBlogs.flatMap((blog) => blog.sourceUrls));
       const qa = [...(active.writerRejections ?? []), ...qaWithoutLetter];
       const editorialWorkspace = active.editorialWorkspace?.map((item) => {
-        const reasons = qa.find((decision) => decision.kind === "blog" && decision.slug === item.slug)?.reasons ?? [];
+        const decision = qa.find((decision) => decision.kind === "blog" && decision.slug === item.slug);
+        const reasons = decision?.reasons ?? [];
         return reasons.length && item.status === "READY_FOR_REVIEW"
-          ? { ...item, status: "NEEDS_CHANGES" as const, qa: [...new Set([...(item.qa ?? []), ...reasons])].slice(0, 20) }
+          ? { ...item, status: "NEEDS_CHANGES" as const, qa: [...new Set([...(item.qa ?? []), ...reasons])].slice(0, 20),
+            findings: [...(decision?.findings ?? []), ...(item.findings ?? [])].slice(0, 20) }
           : item;
       });
       if (newsletter) {
