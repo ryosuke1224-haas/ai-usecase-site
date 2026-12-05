@@ -185,7 +185,10 @@ test("read-only Codex receives all research over stdin and the host writes only 
       assert.ok(!command.args.includes("--add-dir"));
       assert.ok(!options.stdin?.includes(otherUrl));
       assert.match(options.stdin!, /Internal editorial calibration only/);
-      assert.deepEqual(JSON.parse(options.stdin!.split("\n").at(-1)!), packageContent);
+      const context = JSON.parse(options.stdin!.trim().split("\n").at(-1)!.replace(/^Research context: /, ""));
+      assert.equal(context.locale, candidate.locale);
+      assert.deepEqual(context.evidence.map(({ url }: { url: string }) => url), candidate.sourceUrls);
+      assert.equal(context.supportingEvidence, undefined);
       assert.deepEqual(readdirSync(candidate.outputDir), []);
       const events = [
         { type: "thread.started", model: "gpt-6.2-sol" },
@@ -202,12 +205,35 @@ test("read-only Codex receives all research over stdin and the host writes only 
   assert.equal(calls[0].effective?.model, "gpt-6.2-sol");
   assert.equal(calls[0].effective?.reasoningEffort, undefined);
   assert.deepEqual(calls[0].usage, { input_tokens: 123, output_tokens: 45 });
+  assert.ok(calls[0].context!.promptBytes > 0);
+  assert.equal(calls[0].context!.suppliedFileBytes, 0);
   assert.ok(calls[0].durationMs >= 0);
   assert.deepEqual(readdirSync(candidate.outputDir).sort(), [candidate.id + ".json", candidate.id + ".md"]);
   assert.deepEqual(JSON.parse(readFileSync(file + ".json", "utf8")), metadata);
   assert.equal(readFileSync(file + ".md", "utf8").trim(), draft.body.trim());
   assert.deepEqual(readdirSync(candidate.researchDir).sort(), packageFiles.slice().sort());
   assert.deepEqual(Object.fromEntries(packageFiles.map((name) => [name, read(name)])), packageContent);
+});
+
+test("a targeted writer receives one selected draft and a compact evidence package", async (t) => {
+  const { candidate } = fixture(t);
+  const briefPath = path.join(candidate.researchDir, "brief.json");
+  const brief = JSON.parse(readFileSync(briefPath, "utf8"));
+  const body = "The existing article text appears once in the revision assignment.";
+  writeFileSync(briefPath, JSON.stringify({ ...brief, editorDraft: { body }, sibling: { body } }));
+  const calls: AgentTelemetry[] = [];
+  await writeArticle({
+    writer: "codex", candidate, lookup: () => "codex.exe", record: (call) => calls.push(call),
+    revision: `Adjust the scope of one paragraph. Draft: ${body}`, revisionContainsDraft: true,
+    execute: async (_command, _env, _timeout, { stdin }) => {
+      assert.ok(stdin);
+      assert.equal(stdin.split(body).length, 2);
+      assert.match(stdin, /broader possibility/);
+      assert.doesNotMatch(stdin, /Internal editorial calibration only|supportingSourceUrls|supportingEvidence/);
+      return { status: 0, stdout: JSON.stringify({ status: "rejected", reason: "The fixture checks only prompt assembly." }), stderr: "" };
+    },
+  });
+  assert.ok(calls[0].context!.promptBytes < 12_000);
 });
 
 test("Atlas implementation links and relevant product slugs are optional and catalog-bound", async (t) => {

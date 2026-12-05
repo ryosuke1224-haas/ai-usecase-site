@@ -138,6 +138,7 @@ For weak evidence use {"status":"rejected","reason":"..."} in the JSON file.
       sourceUrls: sources.map(({ url }) => url),
       claimsByUrl: Object.fromEntries(sources.map(({ url, quantitativeClaims }) => [url, quantitativeClaims])),
       instructions,
+      hasEditorDraft: Boolean(input.editorDraft),
       editorialType: editorial.articleType,
       internal: primary.internal && !primary.publicationEligible,
       verifiedEvidenceUrls: primary.editorialPlan && !primary.internal && (!primary.evergreen || primary.assignment)

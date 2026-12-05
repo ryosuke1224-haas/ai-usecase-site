@@ -74,6 +74,7 @@ test("checkout uses the server price and ignores a browser price id", () => {
   assert.equal(product.accessType, "lifetime");
 
   const serverPriceId = serverPriceForProduct(COLLECTIONS_PRODUCT_SLUG, {
+    NODE_ENV: "test",
     STRIPE_PRICE_AI_COLLECTIONS_ASSISTANT: "price_serverconfigured",
   });
   const result = buildCheckoutSessionCreateParams({
@@ -285,14 +286,14 @@ test("unpaid, unknown, and mismatched checkout sessions do not grant access", as
 
 test("a browser header cannot grant an entitlement unless the local test flag matches", () => {
   const secret = "atlas-e2e-entitlement-v1";
-  const env = { ATLAS_PAYMENTS_E2E: "1", ATLAS_PAYMENTS_E2E_SECRET: secret };
-  assert.equal(isE2eEntitlementGrant(secret, { ATLAS_PAYMENTS_E2E_SECRET: secret }, "localhost:3100"), false);
+  const env: NodeJS.ProcessEnv = { NODE_ENV: "test", ATLAS_PAYMENTS_E2E: "1", ATLAS_PAYMENTS_E2E_SECRET: secret };
+  assert.equal(isE2eEntitlementGrant(secret, { NODE_ENV: "test", ATLAS_PAYMENTS_E2E_SECRET: secret }, "localhost:3100"), false);
   assert.equal(isE2eEntitlementGrant(secret, env, "aiusecaseatlas.com"), false);
   assert.equal(isE2eEntitlementGrant("self-granted", env, "localhost:3100"), false);
   assert.equal(isE2eEntitlementGrant(secret, { ...env, ATLAS_PAYMENTS_E2E_SECRET: "short" }, "localhost"), false);
   assert.equal(isE2eEntitlementGrant(secret, env, "localhost:3100"), true);
   assert.equal(isE2eEntitlementDenied("deny", env, "localhost:3100"), true);
-  assert.equal(isE2eEntitlementDenied("deny", { ATLAS_PAYMENTS_E2E_SECRET: secret }, "localhost:3100"), false);
+  assert.equal(isE2eEntitlementDenied("deny", { NODE_ENV: "test", ATLAS_PAYMENTS_E2E_SECRET: secret }, "localhost:3100"), false);
   assert.equal(isE2eEntitlementDenied("self-granted", env, "localhost:3100"), false);
   assert.equal(isE2eEntitlementGrant("deny", env, "localhost:3100"), false);
 });

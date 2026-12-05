@@ -390,9 +390,9 @@ test("a reused import still reports the exact Supabase sync result without secre
   assert.match(reuse, /formatRegistrySync/);
   assert.doesNotMatch(reuse, /stripe\.products\.create|stripe\.prices\.create/);
 
-  assert.equal(missingSupabaseRegistryConfig({}), "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set.");
+  assert.equal(missingSupabaseRegistryConfig({ NODE_ENV: "test" }), "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set.");
   assert.equal(
-    missingSupabaseRegistryConfig({ NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co" }),
+    missingSupabaseRegistryConfig({ NODE_ENV: "test", NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co" }),
     "SUPABASE_SERVICE_ROLE_KEY is not set.",
   );
   assert.equal(
@@ -403,7 +403,7 @@ test("a reused import still reports the exact Supabase sync result without secre
 
   const reason = publicRegistrySyncReason(
     "Invalid key sb_secret_example sk_test_example price_abc123 prod_def456 eyJaaaaaaaaaa.bbbbbbbbbb.cccccccccc",
-    {},
+    { NODE_ENV: "test" },
   );
   assert.match(reason, /Invalid key/);
   assert.doesNotMatch(reason, /sb_secret_example|sk_test_example|price_abc123|prod_def456|eyJaaaaaaaaaa/);
@@ -508,6 +508,7 @@ test("japan live provisioning is blocked and japan sandbox does not use the us k
     market: "JP",
     environment: "LIVE",
     env: {
+      NODE_ENV: "test",
       [STRIPE_ACCOUNT_ENV.JP_LIVE]: liveSecret,
       [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: sandboxSecret,
       STRIPE_SECRET_KEY: "sk_test_us_only",
@@ -521,7 +522,7 @@ test("japan live provisioning is blocked and japan sandbox does not use the us k
   const liveKeyOnSandbox = selectProvisioningAccount({
     market: "JP",
     environment: "SANDBOX",
-    env: { [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: liveSecret },
+    env: { NODE_ENV: "test", [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: liveSecret },
   });
   assert.equal(liveKeyOnSandbox.ok, false);
   assert.equal(JSON.stringify(liveKeyOnSandbox).includes(liveSecret), false);
@@ -529,14 +530,14 @@ test("japan live provisioning is blocked and japan sandbox does not use the us k
   const missing = selectProvisioningAccount({
     market: "JP",
     environment: "SANDBOX",
-    env: { STRIPE_SECRET_KEY: "sk_test_us_only" },
+    env: { NODE_ENV: "test", STRIPE_SECRET_KEY: "sk_test_us_only" },
   });
   assert.deepEqual(missing, { ok: false, code: "STRIPE_NOT_CONFIGURED", envName: "STRIPE_SECRET_KEY_JP_SANDBOX" });
 
   const japan = selectProvisioningAccount({
     market: "JP",
     environment: "SANDBOX",
-    env: { STRIPE_SECRET_KEY: "sk_test_us_only", [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: sandboxSecret },
+    env: { NODE_ENV: "test", STRIPE_SECRET_KEY: "sk_test_us_only", [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: sandboxSecret },
   });
   assert.equal(japan.ok, true);
   if (japan.ok) {
@@ -547,7 +548,7 @@ test("japan live provisioning is blocked and japan sandbox does not use the us k
   const us = selectProvisioningAccount({
     market: "US",
     environment: "SANDBOX",
-    env: { STRIPE_SECRET_KEY: "sk_test_us_only", [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: sandboxSecret },
+    env: { NODE_ENV: "test", STRIPE_SECRET_KEY: "sk_test_us_only", [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: sandboxSecret },
   });
   assert.equal(us.ok, true);
   if (us.ok) assert.equal(us.key, "sk_test_us_only");
@@ -660,7 +661,7 @@ test("preview market selects the japan sandbox price and keeps the us price by d
     approved_price_amount: 4900,
   });
   const products = [us, japan];
-  const absent = previewCommerceScope({});
+  const absent = previewCommerceScope({ NODE_ENV: "test" });
   assert.deepEqual(absent, { market: "US", locale: "en", currency: "usd", stripe_environment: "SANDBOX" });
   const usPrice = resolveTrustedPriceId("ai-collections-assistant", {
     products,
@@ -671,6 +672,7 @@ test("preview market selects the japan sandbox price and keeps the us price by d
   assert.equal(usPrice.ok && usPrice.priceId, "price_existing");
 
   const jpScope = previewCommerceScope({
+    NODE_ENV: "test",
     ATLAS_COMMERCE_MARKET: "JP",
     ATLAS_COMMERCE_LOCALE: "ja",
   });
@@ -687,27 +689,27 @@ test("preview market selects the japan sandbox price and keeps the us price by d
   assert.equal(formatCheckoutPrice(4900, "jpy"), "¥4,900");
   assert.equal(formatCheckoutPrice(4900, "jpy").includes("$"), false);
   assert.equal(formatCheckoutPrice(4900, "usd"), "$49");
-  assert.equal(previewCommerceScope({ ATLAS_COMMERCE_MARKET: "LIVE" }), null);
+  assert.equal(previewCommerceScope({ NODE_ENV: "test", ATLAS_COMMERCE_MARKET: "LIVE" }), null);
 
   const jpKey = "sk_test_japan_checkout";
   const usKey = "sk_test_us_checkout";
   const account = selectProvisioningAccount({
     market: "JP",
     environment: "SANDBOX",
-    env: { STRIPE_SECRET_KEY: usKey, [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: jpKey },
+    env: { NODE_ENV: "test", STRIPE_SECRET_KEY: usKey, [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: jpKey },
   });
   assert.equal(account.ok, true);
   if (account.ok) assert.equal(account.key, jpKey);
   const usAccount = selectProvisioningAccount({
     market: "US",
     environment: "SANDBOX",
-    env: { STRIPE_SECRET_KEY: usKey, [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: jpKey },
+    env: { NODE_ENV: "test", STRIPE_SECRET_KEY: usKey, [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: jpKey },
   });
   assert.equal(usAccount.ok && usAccount.key, usKey);
   const live = selectProvisioningAccount({
     market: "JP",
     environment: "LIVE",
-    env: { [STRIPE_ACCOUNT_ENV.JP_LIVE]: "sk_live_blocked", [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: jpKey },
+    env: { NODE_ENV: "test", [STRIPE_ACCOUNT_ENV.JP_LIVE]: "sk_live_blocked", [STRIPE_ACCOUNT_ENV.JP_SANDBOX]: jpKey },
   });
   assert.equal(live.ok, false);
   if (!live.ok) assert.equal(live.code, LIVE_STRIPE_PROVISIONING_BLOCKED);

@@ -2,6 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { sensitiveEditorialText } from "./editorial-safety";
 
+export const compactEditorialGuidance = `Lead with the broader possibility and show its business payoff through a concrete example.
+Keep technical depth and procedures proportional to the reader's goal. Preserve strong material and make the smallest effective revision.
+Use the supplied evidence for factual claims and citations. Keep proposals, documented behavior, and observed results distinct.
+Keep access and prerequisites conditional where the evidence is conditional. Never infer availability from the edition language.
+Preserve privacy and keep internal notes out of reader-facing copy. Use a catalog resource only when its documented scope helps the reader.`;
+
 const references = [
   "reference-guidance.md",
   "01-api-explained.md",

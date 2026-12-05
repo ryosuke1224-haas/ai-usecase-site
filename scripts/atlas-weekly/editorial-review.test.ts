@@ -147,7 +147,8 @@ test("the 95-point target and the lower human-review and reconsideration boundar
         }),
       }) }),
       review: async (_writer, _cwd, prompt) => {
-        assert.match(prompt, /Internal editorial calibration only/);
+        assert.match(prompt, /broader possibility/);
+        assert.doesNotMatch(prompt, /Internal editorial calibration only/);
         const criteria = scores(0);
         if (expected === 69) {
           criteria.originality.points = 10;

@@ -215,11 +215,14 @@ independently reviewed issues keyed by week and locale. Include only matching
 published articles in an issue intended for distribution. This release preserves
 the Japanese draft path and adds no English signup, scheduling, or email delivery.
 
-Before rollout, apply only the article-edition migration, stage the bilingual
-app, and verify the signed-in pair workflow. Keep the current Weekly checkout
-until the migration and app are live. Keep a rollback build that queries articles
-by locale before publishing pairs that share a slug. The earlier Japanese-only
-build queries by slug alone.
+#### Production rollout and rollback
+
+1. Obtain release approval for the exact commit and a separate decision on article publication. Record the current deploy SHA, Weekly runner revision, database migration history, and article counts and statuses. Confirm a usable database backup and rehearse the release from a pre-migration schema. The feature branch has automatic deployments disabled.
+2. Pause editorial writes. Confirm the production target independently, confirm the article and editorial-note migrations are already present, and inspect the migration dry run for unrelated changes. Apply only `20261204000000_article_editions.sql` in the approved window. Verify legacy Japanese rows retain their slugs, bodies, publication timestamps and statuses. Check the locale/slug and translation-group constraints and the service-role-only approval functions.
+3. Deploy the approved app build after the schema is ready. Smoke-test Japanese and English indexes and details, locale alternates, sitemap exclusion of drafts, anonymous Admin denial, signed-in review and separate publish controls, and existing checkout and entitlement behavior using the authorized test environment. Switch the Weekly runner after these checks. Keep staging drafts in staging until there is explicit approval to transfer them into the production review queue.
+4. For a failed migration, stop the rollout and confirm the transaction left the previous schema intact. If the app fails after migration and no English edition is public, pause the runner and restore the previous app release while retaining the migrated schema and drafts. After English content is public, use a tested locale-aware rollback build or roll forward. The old app queries by slug alone. Avoid restoring global slug uniqueness or dropping locale data while bilingual rows exist.
+
+Editorial call logs record application prompt bytes, assignment file bytes, observable web search counts, and provider-reported token usage. Prompt bytes measure the application payload. Provider input can also include runtime instructions, cached context, and tool results.
 
 ### On-demand editorial desk
 

@@ -669,7 +669,7 @@ test("target 8 + canary 2 pauses after exactly 2 successful products", async () 
   assert.equal(result.stripeInvoked, false);
   assert.equal(result.batch.stripe_invoked_during_build, false);
   assert.equal(harness.provisioned.length, 0);
-  assert.equal(result.batch.phase === BATCH_HUMAN_REVIEW_REQUIRED, false);
+  assert.notEqual(result.batch.phase, BATCH_HUMAN_REVIEW_REQUIRED);
   assert.equal(batchUserFacingLines(result.batch).includes(BATCH_HUMAN_REVIEW_REQUIRED), false);
   assert.deepEqual(batchUserFacingLines(result.batch), formatCanaryCheckpoint(result.batch));
   assert.match(batchUserFacingLines(result.batch).join("\n"), /Target: 8/);
@@ -764,7 +764,7 @@ test("infrastructure failure before canary stops safely", async () => {
   assert.equal(result.batch.phase, "STOPPED_INFRASTRUCTURE");
   assert.equal(additionalSuccessCount(result.batch), 0);
   assert.equal(result.batch.infrastructure_failures.length, 1);
-  assert.equal(result.batch.phase === CANARY_CHECKPOINT, false);
+  assert.notEqual(result.batch.phase, CANARY_CHECKPOINT);
   assert.equal(harness.built.length, 1);
 });
 
@@ -806,7 +806,7 @@ test("batch mode without --canary still opens review at the full target", async 
   assert.equal(result.batch.phase, BATCH_HUMAN_REVIEW_REQUIRED);
   assert.equal(additionalSuccessCount(result.batch), 8);
   assert.equal(harness.built.length, 8);
-  assert.equal(result.batch.phase === CANARY_CHECKPOINT, false);
+  assert.notEqual(result.batch.phase, CANARY_CHECKPOINT);
 });
 
 test("Spec Agent connection failure stops infrastructure without consuming the candidate", async () => {
@@ -1164,7 +1164,7 @@ test("stopped candidate with source present continues QA instead of being droppe
     notes: ["Product source already exists; QA and evaluation did not finish."],
   };
   assert.equal(planBatchResume(batch).skipRebuildIds.includes(current.id), false);
-  assert.equal(nextQueuedCandidate(batch, []).id, current.id);
+  assert.equal(nextQueuedCandidate(batch, [])?.id, current.id);
 
   let evaluated = false;
   const harness = deps({

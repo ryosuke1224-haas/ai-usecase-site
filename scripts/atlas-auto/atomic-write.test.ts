@@ -64,19 +64,17 @@ function failingRename(
   codes: string[],
   options: { thenSucceed?: boolean; pid?: number; nextId?: () => string } = {},
 ): AtomicFs & { files: Map<string, string>; attempts: number; written: string[] } {
-  const io = memoryFs({ "dest.json": KEPT });
-  let attempts = 0;
+  const io = Object.assign(memoryFs({ "dest.json": KEPT }), { attempts: 0 });
   const originalRename = io.renameSync;
   io.pid = options.pid ?? 42;
   io.nextId = options.nextId ?? (() => "unique1");
   io.renameSync = (from, to) => {
-    attempts += 1;
-    (io as { attempts: number }).attempts = attempts;
+    const attempts = ++io.attempts;
     if (attempts <= codes.length) throw Object.assign(new Error(codes[attempts - 1]!), { code: codes[attempts - 1] });
     if (options.thenSucceed === false) throw Object.assign(new Error("EPERM"), { code: "EPERM" });
     originalRename(from, to);
   };
-  return Object.assign(io, { attempts });
+  return io;
 }
 
 function leftoverTemps(files: Map<string, string>, dest = "dest.json"): string[] {

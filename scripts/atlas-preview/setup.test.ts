@@ -89,7 +89,7 @@ function harness(options: {
   dryRun?: boolean;
   market?: string;
   environment?: string;
-  env?: NodeJS.ProcessEnv;
+  env?: Partial<NodeJS.ProcessEnv>;
   endpoints?: ListedWebhook[];
   envRecords?: EnvRecord[];
   branch?: string;
@@ -102,7 +102,8 @@ function harness(options: {
   const records = [...(options.envRecords ?? [])];
   const written: string[] = [];
   const us = product();
-  const env = {
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "test",
     STRIPE_SECRET_KEY_JP_SANDBOX: JP_KEY,
     SUPABASE_SERVICE_ROLE_KEY: "service-role-value",
     NEXT_PUBLIC_SUPABASE_URL: "https://hrxqgjdatkywmcybsbgv.supabase.co",
@@ -274,7 +275,8 @@ test("US Sandbox configuration is not changed", async () => {
 });
 
 test("secrets are never printed", () => {
-  const env = {
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "test",
     STRIPE_SECRET_KEY_JP_SANDBOX: JP_KEY,
     STRIPE_WEBHOOK_SECRET_JP_SANDBOX: SECRET,
     VERCEL_TOKEN: "vercel-token-value",
@@ -325,7 +327,7 @@ test("missing local config stops before Stripe or Vercel", async () => {
   const { deps, calls } = harness({ env: { STRIPE_SECRET_KEY_JP_SANDBOX: "" } });
   const summary = await runSetupPreview(deps);
   assert.equal(summary.result, "LOCAL_CONFIG_MISSING");
-  assert.match(missingLocalConfig({ STRIPE_SECRET_KEY_JP_SANDBOX: "" }) ?? "", /STRIPE_SECRET_KEY_JP_SANDBOX/);
+  assert.match(missingLocalConfig({ NODE_ENV: "test", STRIPE_SECRET_KEY_JP_SANDBOX: "" }) ?? "", /STRIPE_SECRET_KEY_JP_SANDBOX/);
   assert.equal(summary.detail.includes("sk_"), false);
   assert.equal(calls.list, 0);
   assert.equal(calls.verify, 0);
@@ -456,7 +458,7 @@ test("preview redeploy targets the newest private-preview deployment", () => {
     ),
     true,
   );
-  assert.equal(safeDeployReason("failed sk_test_secret whsec_secretvalue", "", { STRIPE_SECRET_KEY: "sk_test_secret" }).includes("sk_test_"), false);
+  assert.equal(safeDeployReason("failed sk_test_secret whsec_secretvalue", "", { NODE_ENV: "test", STRIPE_SECRET_KEY: "sk_test_secret" }).includes("sk_test_"), false);
 });
 
 test("a deployment failure keeps a non-secret reason", () => {
@@ -480,7 +482,7 @@ test("a deployment failure keeps a non-secret reason", () => {
       result: "FAILED",
       detail: "",
     },
-    {},
+    { NODE_ENV: "test" },
   );
   assert.match(text, /Preview deployment     FAILED/);
   assert.match(text, /Reason                  The Preview redeploy command failed\./);

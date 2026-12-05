@@ -43,10 +43,12 @@ test("locale routes keep Japanese and English separate", () => {
 
 test("Japanese purchase uses the JP sandbox price and English does not", () => {
   const japan = commerceScopeForUiLocale("ja", {
+    NODE_ENV: "test",
     ATLAS_COMMERCE_MARKET: "US",
     ATLAS_COMMERCE_LOCALE: "en",
   });
   const english = commerceScopeForUiLocale("en", {
+    NODE_ENV: "test",
     ATLAS_COMMERCE_MARKET: "JP",
     ATLAS_COMMERCE_LOCALE: "ja",
   });
@@ -201,8 +203,8 @@ test("Japan launch stays blocked and the review pages exist", () => {
   assert.equal(japanLaunchReviewItems.find((item) => item.id === "english-legal")?.href, "/legal/terms");
   assert.equal(japanLaunchReviewItems.some((item) => item.status === "APPROVED"), false);
   assert.match(readFileSync("src/lib/japan-launch/review.ts", "utf8"), /HUMAN LEGAL REVIEW/);
-  assert.equal(isJapanLaunchReviewVisible({ VERCEL_ENV: "production" } as NodeJS.ProcessEnv), false);
-  assert.equal(isJapanLaunchReviewVisible({ VERCEL_ENV: "preview" } as NodeJS.ProcessEnv), true);
+  assert.equal(isJapanLaunchReviewVisible({ NODE_ENV: "test", VERCEL_ENV: "production" }), false);
+  assert.equal(isJapanLaunchReviewVisible({ NODE_ENV: "test", VERCEL_ENV: "preview" }), true);
 
   for (const path of [
     "app/[locale]/page.tsx",

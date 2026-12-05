@@ -26,6 +26,11 @@ export type AgentTelemetry = {
   durationMs: number;
   exitStatus?: number | null;
   usage?: Record<string, number>;
+  context?: {
+    promptBytes: number;
+    suppliedFileBytes: number;
+    webSearches?: number;
+  };
 };
 export type RecordAgentCall = (call: AgentTelemetry) => void;
 
@@ -61,9 +66,11 @@ export function codexResult(stdout: string) {
   const completed = events.findLast((event) => event.type === "turn.completed");
   const model = completed?.model ?? session?.model;
   const reasoningEffort = completed?.reasoning_effort ?? session?.reasoning_effort;
+  const webSearches = events.filter((event) => event.type === "item.completed" && event.item?.type === "web_search").length;
   return {
     answer: events.findLast((event) => event.type === "item.completed" && event.item?.type === "agent_message")?.item?.text,
-    searched: events.some((event) => event.type === "item.completed" && event.item?.type === "web_search"),
+    searched: webSearches > 0,
+    webSearches,
     effective: model || reasoningEffort ? { model, reasoningEffort } : undefined,
     usage: completed?.usage,
   };

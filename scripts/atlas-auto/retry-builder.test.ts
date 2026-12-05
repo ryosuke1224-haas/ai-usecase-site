@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { renderFinalReview } from "./dashboard";
+import { runMemoryDir, writeJson } from "./memory";
 import {
   canApproveProductAndPrice,
   createBuilderRetryRun,
@@ -104,8 +107,22 @@ function reviewData(overrides: Partial<Parameters<typeof canApproveProductAndPri
   };
 }
 
-test("the finished Security timeout run is eligible for a Builder retry", () => {
-  const real = inspectBuilderRetry(SOURCE_ID);
+test("a finished Security timeout run on disk is eligible for a Builder retry", (t) => {
+  const runs = path.dirname(runMemoryDir(SOURCE_ID));
+  fs.mkdirSync(runs, { recursive: true });
+  const directory = fs.mkdtempSync(path.join(runs, "retry-fixture-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const runId = path.basename(directory);
+  const source = sourceRun({
+    run_id: runId, approval_file: path.join(directory, "approval.json"),
+    spec_path: path.join(directory, "spec.json"), loop_result: path.join(directory, "loop.json"),
+  });
+  const fixture = inspection({ source });
+  writeJson(path.join(directory, "run.json"), source);
+  writeJson(source.approval_file, approval({ run_id: runId }));
+  writeJson(source.spec_path!, fixture.spec);
+  writeJson(source.loop_result!, fixture.loop);
+  const real = inspectBuilderRetry(runId);
   assert.equal(real.source.phase, "FINISHED");
   assert.equal(real.source.approved_candidate_id, SECURITY_ID);
   assert.equal(real.approval?.decision, "APPROVED");
@@ -114,11 +131,11 @@ test("the finished Security timeout run is eligible for a Builder retry", () => 
   assert.equal(real.loop?.unresolved_issues?.[0]?.classification, "BUILDER_TIMEOUT");
   assert.equal(previousBuildSucceeded(real.source, real.loop), false);
   assert.deepEqual(evaluateBuilderRetry(real), { ok: true });
-  assert.match(resumeBlockedMessage(real.source, true), /--retry-builder 20261029T062527Z/);
+  assert.ok(resumeBlockedMessage(real.source, true).includes(`--retry-builder ${runId}`));
 });
 
 test("Builder retry creates a new run identity and reuses the approved Spec", () => {
-  const source = inspectBuilderRetry(SOURCE_ID).source;
+  const source = sourceRun();
   const next = createBuilderRetryRun({
     source,
     approval: approval(),
@@ -288,7 +305,7 @@ test("price approval stays closed until Build, QA, and Evaluator succeed", () =>
 });
 
 test("retry does not invent a new candidate or change the approved scores", () => {
-  const source = inspectBuilderRetry(SOURCE_ID);
+  const source = inspection();
   const before = source.source.candidates.find((item) => item.id === SECURITY_ID);
   const next = createBuilderRetryRun({
     source: source.source,

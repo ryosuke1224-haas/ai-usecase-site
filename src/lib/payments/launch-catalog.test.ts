@@ -152,11 +152,11 @@ test("launch provisioning stays in sandbox and does not create a live price", as
   assert.equal(isLiveStripeKey("rk_test_not_live"), false);
   assert.equal(isLiveStripeKey("sk_live_example"), true);
   assert.equal(isLiveStripeKey("rk_live_example"), true);
-  assert.equal(stripeRuntimeMode(envForStripeCredential({}, "rk_live_example")), "live");
-  assert.equal(stripeRuntimeMode(envForStripeCredential({}, "sk_live_example")), "live");
-  assert.equal(stripeRuntimeMode(envForStripeCredential({}, "sk_test_example")), "sandbox");
-  assert.equal(stripeRuntimeMode(envForStripeCredential({ ATLAS_STRIPE_MODE: "sandbox" }, "rk_live_example")), "sandbox");
-  const liveCredential = envForStripeCredential({}, "rk_live_example");
+  assert.equal(stripeRuntimeMode(envForStripeCredential({ NODE_ENV: "test" }, "rk_live_example")), "live");
+  assert.equal(stripeRuntimeMode(envForStripeCredential({ NODE_ENV: "test" }, "sk_live_example")), "live");
+  assert.equal(stripeRuntimeMode(envForStripeCredential({ NODE_ENV: "test" }, "sk_test_example")), "sandbox");
+  assert.equal(stripeRuntimeMode(envForStripeCredential({ NODE_ENV: "test", ATLAS_STRIPE_MODE: "sandbox" }, "rk_live_example")), "sandbox");
+  const liveCredential = envForStripeCredential({ NODE_ENV: "test" }, "rk_live_example");
   assert.deepEqual(commerceScopeForUiLocale("ja", liveCredential), {
     market: "JP",
     locale: "ja",
@@ -242,8 +242,8 @@ test("production uses one Japanese account for yen and dollar prices", () => {
     const priceId = `${row.stripe_environment === "LIVE" ? "price_live" : "price_sandbox"}${row.currency}`;
     return { ...row, stripe_product_id: `prod_${row.stripe_environment.toLowerCase()}`, stripe_price_id: priceId };
   });
-  const japan = commerceScopeForUiLocale("ja", { ATLAS_STRIPE_MODE: "live", ATLAS_COMMERCE_MARKET: "US" });
-  const english = commerceScopeForUiLocale("en", { ATLAS_STRIPE_MODE: "live", ATLAS_COMMERCE_MARKET: "US" });
+  const japan = commerceScopeForUiLocale("ja", { NODE_ENV: "test", ATLAS_STRIPE_MODE: "live", ATLAS_COMMERCE_MARKET: "US" });
+  const english = commerceScopeForUiLocale("en", { NODE_ENV: "test", ATLAS_STRIPE_MODE: "live", ATLAS_COMMERCE_MARKET: "US" });
   assert.deepEqual(japan, { market: "JP", locale: "ja", currency: "jpy", stripe_environment: "LIVE" });
   assert.deepEqual(english, { market: "JP", locale: "en", currency: "usd", stripe_environment: "LIVE" });
   const liveYen = resolveTrustedPriceId(slug, { products, ...japan!, environment: japan!.stripe_environment });
@@ -252,8 +252,8 @@ test("production uses one Japanese account for yen and dollar prices", () => {
   assert.deepEqual(liveDollar, { ok: true, priceId: "price_liveusd", source: "registry" });
   assert.equal(liveYen.ok && liveDollar.ok && liveYen.priceId !== liveDollar.priceId, true);
 
-  const sandboxJapan = commerceScopeForUiLocale("ja", {});
-  const sandboxEnglish = commerceScopeForUiLocale("en", {});
+  const sandboxJapan = commerceScopeForUiLocale("ja", { NODE_ENV: "test" });
+  const sandboxEnglish = commerceScopeForUiLocale("en", { NODE_ENV: "test" });
   assert.equal(sandboxJapan?.stripe_environment, "SANDBOX");
   assert.equal(sandboxEnglish?.market, "US");
   const sandboxYen = resolveTrustedPriceId(slug, {
@@ -268,8 +268,8 @@ test("production uses one Japanese account for yen and dollar prices", () => {
   });
   assert.deepEqual(sandboxYen, { ok: true, priceId: "price_sandboxjpy", source: "registry" });
   assert.deepEqual(sandboxDollar, { ok: true, priceId: "price_sandboxusd", source: "registry" });
-  assert.equal(previewCommerceScope({ ATLAS_STRIPE_MODE: "live" })?.market, "JP");
-  assert.equal(previewCommerceScope({ ATLAS_STRIPE_MODE: "sandbox" })?.stripe_environment, "SANDBOX");
+  assert.equal(previewCommerceScope({ NODE_ENV: "test", ATLAS_STRIPE_MODE: "live" })?.market, "JP");
+  assert.equal(previewCommerceScope({ NODE_ENV: "test", ATLAS_STRIPE_MODE: "sandbox" })?.stripe_environment, "SANDBOX");
 
   const crossed = resolveTrustedPriceId(slug, {
     products,
